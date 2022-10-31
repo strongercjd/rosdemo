@@ -1,0 +1,2 @@
+set(arbotix_msgs_MESSAGE_FILES "/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/msg/Analog.msg;/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/msg/Digital.msg")
+set(arbotix_msgs_SERVICE_FILES "/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/srv/Enable.srv;/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/srv/Relax.srv;/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/srv/SetupChannel.srv;/home/eco/code/rosdemo/src/arbotix_ros/arbotix_msgs/srv/SetSpeed.srv")
