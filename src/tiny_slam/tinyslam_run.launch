@@ -11,7 +11,9 @@
 
     <!-- Modules setup -->
     <param name="cell_type" value="avg" />
+    <!-- 原始占用率估计器 -->
     <param name="occupancy_estimator" value="const" />
+    <!-- 确定如何处理超出范围的激光测量:true 忽略此类测量,false 处理为空单元格。 -->
     <param name="skip_exceeding_lsr_vals" value="false" />
 
     <!-- Frame_names setup -->
@@ -24,7 +26,9 @@
     <param name="map_meters_per_cell" value="0.1" />
 
     <!-- Internal constants setup -->
+    <!-- 单元被占用的初始概率(即激光扫描数据有效的概率) -->
     <param name="base_occupied_prob" value="0.95" />
+    <!-- 单元格为空的初始概率(即超出范围的激光扫描数据有效的概率) -->
     <param name="base_empty_prob" value="0.01" />
     <param name="hole_width" value="1.5" />
 
