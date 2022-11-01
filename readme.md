@@ -160,3 +160,12 @@ roslaunch navigation nav_slam_auto.launch
 ```
 
 启动nav_slam_auto.launch就是启动movebase节点和acml定位节点，和nv_test.launch不同的是，nv_test.launch启动后会加载已有的地图。
+
+# 4.tiny_slam
+
+使用tiny_slam建图流程和gmapping一样的，启动gmapping换成启动tiny_slam，命令如下
+
+```
+roslaunch tiny_slam tinyslam_run.launch 
+```
+
