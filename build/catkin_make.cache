@@ -1,2 +1,0 @@
-arbotix_ros/arbotix:arbotix_ros/arbotix_controllers:arbotix_ros/arbotix_firmware:arbotix_ros/arbotix_msgs:arbotix_ros/arbotix_python:arbotix_ros/arbotix_sensors:navigation:urdf_gazebo:urdf_rviz
--DCATKIN_DEVEL_PREFIX=/home/eco/code/rosdemo/devel -DCMAKE_INSTALL_PREFIX=/home/eco/code/rosdemo/install -G Unix Makefiles

@@ -1,5 +1,16 @@
 功能包说明
 
+查看ros版本命令
+
+先启动roscore,查询命令如下
+
+```
+$ rosparam get /rosdistro
+'noetic
+
+  '
+```
+
 # 1.urdf_rviz
 
 主要是熟悉urdf语法，用于在rviz中显示模型，命令如下
@@ -12,6 +23,12 @@ roslaunch urdf_rviz demo.launch
 
 ```
 rosrun teleop_twist_keyboard teleop_twist_keyboard.py
+```
+
+需要提前安装teleop_twist_keyboard
+
+```
+sudo apt-get install ros-<ROS版本>-teleop-twist-keyboard
 ```
 
 # 2.urdf_gazebo
@@ -40,6 +57,14 @@ roslaunch urdf_gazebo demo_rviz.launch
 # 3.navigation
 
 主要是导航仿真包
+
+请先安装相关的ROS功能包:
+
+安装 gmapping 包(用于构建地图):sudo apt install ros-<ROS版本>-gmapping
+
+安装地图服务包(用于保存与读取地图):sudo apt install ros-<ROS版本>-map-server
+
+安装 navigation 包(用于定位以及路径规划):sudo apt install ros-<ROS版本>-navigation
 
 ## **SLAM建图**
 
