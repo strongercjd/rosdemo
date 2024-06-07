@@ -3,17 +3,18 @@
 #include <cmath>
 #include <tf/transform_broadcaster.h>
 
-ros::Publisher scan_pub;
 double x_position = 0.0;                     // 雷达中心的X坐标.
 double y_position = 0.0;                     // 雷达中心的X坐标..
-double theta = 0.0; // 雷达相对于世界坐标系的角度
-const double VELOCITY = 0.1;                 // 雷达沿X轴的移动速度(m/s)
+double theta = 0.0;                          // 雷达相对于世界坐标系的角度
+const double VELOCITY = 0.5;                 // 雷达沿X轴的移动速度(m/s)
 const double LOOP_RATE = 10;                 // 发布频率(Hz)
 const double ANGLE_INCREMENT = M_PI / 180.0; // 角度增量，每度一个扫描点
 const int NUM_RANGES = 360;                  // 扫描点数
 const double RADIUS = 1.0;                   // 雷达半径
 
-void publish_scan()
+int angle_theta = 0;
+
+void publish_scan(ros::Publisher &scan_pub, uint8_t angle)
 {
     sensor_msgs::LaserScan scan_msg;
     scan_msg.header.stamp = ros::Time::now();
@@ -26,10 +27,40 @@ void publish_scan()
     scan_msg.range_min = 0.0;
     scan_msg.range_max = 2.0 * RADIUS;
     scan_msg.ranges.resize(NUM_RANGES);
+
+    /* 只发布四分之一扇区，并且在旋转 */
     for (int i = 0; i < NUM_RANGES; ++i)
     {
         double range = RADIUS; // 假设是完美圆形
-        scan_msg.ranges[i] = range; // 直接使用半径，因为是在模拟静态雷达数据
+        if (angle > (360 - 90))
+        {
+            if (i < 90 - (360 - angle))
+            {
+                scan_msg.ranges[i] = range;
+            }
+            else
+            {
+                if (i < angle)
+                {
+                    scan_msg.ranges[i] = 0;
+                }
+                else
+                {
+                    scan_msg.ranges[i] = range;
+                }
+            }
+        }
+        else
+        {
+            if ((i > angle) && (i < angle + 90))
+            {
+                scan_msg.ranges[i] = range; // 直接使用半径，因为是在模拟静态雷达数据
+            }
+            else
+            {
+                scan_msg.ranges[i] = 0;
+            }
+        }
     }
     scan_pub.publish(scan_msg);
 }
@@ -56,6 +87,7 @@ int main(int argc, char **argv)
 {
     ros::init(argc, argv, "moving_laser_node");
     ros::NodeHandle nh;
+    ros::Publisher scan_pub;
 
     scan_pub = nh.advertise<sensor_msgs::LaserScan>("scan", 10);
 
@@ -65,23 +97,43 @@ int main(int argc, char **argv)
 
     while (ros::ok())
     {
-        publish_scan();
+        angle_theta++;
+        if (angle_theta > 360)
+        {
+            angle_theta = 0;
+        }
+
+        publish_scan(scan_pub, angle_theta);
         x_position += VELOCITY * ros::Duration(rate.expectedCycleTime()).toSec(); // 沿X轴移动.
+        if (x_position > 3)
+            x_position = 0;
 
         std::cout << "x_position" << x_position << std::endl;
 
-        geometry_msgs::Quaternion tf_quat = tf::createQuaternionMsgFromYaw(0);
+        double angle_tmp;
+        if (angle_theta > 180)
+        {
+            angle_tmp = angle_theta - 360;
+        }
+        else
+        {
+            angle_tmp = angle_theta;
+        }
+        // std::cout << "angle_tmp:" << angle_tmp * M_PI / 180 << std::endl;
+
+        geometry_msgs::Quaternion tf_quat = tf::createQuaternionMsgFromYaw(-angle_tmp * M_PI / 180); // 雷达数据本身旋转的角度，createQuaternionMsgFromYaw入参是弧度
 
         geometry_msgs::TransformStamped tf_trans;
-        tf_trans.transform.translation.x = x_position;//tf转换，这样就可以看到雷达数据在rviz中移动了
+        tf_trans.transform.translation.x = x_position; // tf转换，这样就可以看到雷达数据在rviz中移动了
         tf_trans.transform.translation.y = 0;
         tf_trans.transform.translation.z = 0.0;
         tf_trans.transform.rotation = tf_quat;
 
-        publishTransform(odom_broadcaster, "base_link", "laser_link", tf_trans); // 发布从“ laser_frame ”到“base_link”的转换
+        publishTransform(odom_broadcaster, "base_link", "laser_link", tf_trans); // 发布从“ laser_link ”到“base_link”的转换
 
         ros::spinOnce();
         rate.sleep();
+        // ros::Duration(0.1).sleep();  // 延时100ms
     }
 
     return 0;
