@@ -12,7 +12,7 @@ void publishCircleLaserScan(const ros::Publisher &pub)
 
     // 填充消息头
     scan_msg.header.stamp = ros::Time::now();
-    scan_msg.header.frame_id = "laser_frame";
+    scan_msg.header.frame_id = "laser_link";
 
     // 设置扫描参数
     scan_msg.angle_min = -M_PI / 2.0;        // 扫描起始角度（弧度）
@@ -48,25 +48,12 @@ double vth = 0.1; // 半径
 ros::Time current_time, last_time;
 void publishOdom(const ros::Publisher &pub)
 {
-    current_time = ros::Time::now();
-    // 根据设置的速度更新里程信息
-    double dt = (current_time - last_time).toSec();
-    double delta_x = (vx * cos(th) - vy * sin(th)) * dt;
-    double delta_y = (vx * sin(th) + vy * cos(th)) * dt;
-    double delta_th = vth * dt;
-
-    x += delta_x;
-    y += delta_y;
-    th += delta_th;
-    
-    // std::cout << "x:" << x << " y:" << y << " th:" << th << std::endl;
-
     geometry_msgs::Quaternion odom_quat = tf::createQuaternionMsgFromYaw(th);
 
     // 填充Odometry消息
     nav_msgs::Odometry odom;
     odom.header.stamp = current_time;
-    odom.header.frame_id = "odom";
+    odom.header.frame_id = "odom_link";
 
     // 设置位置
     odom.pose.pose.position.x = x;
@@ -119,19 +106,38 @@ int main(int argc, char **argv)
     ros::Rate rate(1); // 发布频率为10Hz
     while (ros::ok())
     {
+
+        current_time = ros::Time::now();
+        // 根据设置的速度更新里程信息
+        double dt = (current_time - last_time).toSec();
+        double delta_x = (vx * cos(th) - vy * sin(th)) * dt;
+        double delta_y = (vx * sin(th) + vy * cos(th)) * dt;
+        double delta_th = vth * dt;
+
+        x += delta_x;
+        y += delta_y;
+        th += delta_th;
+
         publishCircleLaserScan(scan_pub);
         publishOdom(odom_pub);
 
-        geometry_msgs::Quaternion tf_quat = tf::createQuaternionMsgFromYaw(0);
+        geometry_msgs::Quaternion tf_quat = tf::createQuaternionMsgFromYaw(-th);
 
         geometry_msgs::TransformStamped tf_trans;
+        tf_trans.transform.translation.x = x;
+        tf_trans.transform.translation.y = y;
+        tf_trans.transform.translation.z = 0.0;
+        tf_trans.transform.rotation = tf_quat;
+
+        publishTransform(odom_broadcaster, "odom_link", "base_link", tf_trans);
+
+        tf_quat = tf::createQuaternionMsgFromYaw(0);
         tf_trans.transform.translation.x = 0;
         tf_trans.transform.translation.y = 0;
         tf_trans.transform.translation.z = 0.0;
         tf_trans.transform.rotation = tf_quat;
 
-        publishTransform(odom_broadcaster, "base_link", "laser_frame", tf_trans); // 发布从“ laser_frame ”到“base_link”的转换
-        publishTransform(odom_broadcaster, "odom", "base_link", tf_trans);
+        publishTransform(odom_broadcaster, "base_link", "laser_link", tf_trans);
 
         rate.sleep();
         ros::spinOnce();
