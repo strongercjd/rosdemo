@@ -5,7 +5,7 @@
 
 #include "gmapping/scanmatcher/scanmatcher.h"
 #include "gmapping/scanmatcher/gridlinetraversal.h"
-//#define GENERATE_MAPS
+// #define GENERATE_MAPS
 
 namespace GMapping
 {
@@ -370,11 +370,11 @@ namespace GMapping
 	double ScanMatcher::optimize(OrientedPoint &pnew, const ScanMatcherMap &map, const OrientedPoint &init, const double *readings) const
 	{
 		double bestScore = -1;
-		OrientedPoint currentPose = init;							  //设置当前位姿
-		double currentScore = score(map, currentPose, readings);	  //计算当前激光与地图匹配得分、位姿，计算该位姿的得分
-		double adelta = m_optAngularDelta, ldelta = m_optLinearDelta; //枚举移动方向，设置角度和先距离增量
+		OrientedPoint currentPose = init;							  // 设置当前位姿
+		double currentScore = score(map, currentPose, readings);	  // 计算当前激光与地图匹配得分、位姿，计算该位姿的得分
+		double adelta = m_optAngularDelta, ldelta = m_optLinearDelta; // 枚举移动方向，设置角度和先距离增量
 		unsigned int refinement = 0;
-		enum Move //设定枚举类变量
+		enum Move // 设定枚举类变量
 		{
 			Front,
 			Back,
@@ -394,7 +394,7 @@ namespace GMapping
 		do
 		{
 			if (bestScore >= currentScore)
-			{ //如果当前位姿的得分不高,里程计变化量减半
+			{ // 如果当前位姿的得分不高,里程计变化量减半
 				refinement++;
 				adelta *= .5;
 				ldelta *= .5;
@@ -402,13 +402,13 @@ namespace GMapping
 			bestScore = currentScore;
 			//		cout <<"score="<< currentScore << " refinement=" << refinement;
 			//		cout <<  "pose=" << currentPose.x  << " " << currentPose.y << " " << currentPose.theta << endl;
-			OrientedPoint bestLocalPose = currentPose; //初始化当前位姿和最优位姿
+			OrientedPoint bestLocalPose = currentPose; // 初始化当前位姿和最优位姿
 			OrientedPoint localPose = currentPose;
-			//周围各个方向移动，寻找最优位姿
+			// 周围各个方向移动，寻找最优位姿
 			Move move = Front;
 			do
 			{
-				localPose = currentPose; //重新回到原来位姿
+				localPose = currentPose; // 重新回到原来位姿
 				switch (move)
 				{
 				case Front:
@@ -438,8 +438,8 @@ namespace GMapping
 				default:;
 				}
 
-				double odo_gain = 1; //通过可信度计算里程计增益系数
-				//里程计的角度可靠性
+				double odo_gain = 1; // 通过可信度计算里程计增益系数
+				// 里程计的角度可靠性
 				if (m_angularOdometryReliability > 0.)
 				{
 					double dth = init.theta - localPose.theta;
@@ -447,15 +447,15 @@ namespace GMapping
 					dth *= dth; // dth将角度归一化后 进行平方
 					odo_gain *= exp(-m_angularOdometryReliability * dth);
 				}
-				//里程计的线距离可靠性
+				// 里程计的线距离可靠性
 				if (m_linearOdometryReliability > 0.)
 				{
 					double dx = init.x - localPose.x;
 					double dy = init.y - localPose.y;
 					double drho = dx * dx + dy * dy;
-					odo_gain *= exp(-m_linearOdometryReliability * drho); //线和角可靠性乘积
+					odo_gain *= exp(-m_linearOdometryReliability * drho); // 线和角可靠性乘积
 				}
-				double localScore = odo_gain * score(map, localPose, readings); //得分是考虑了里程计的可靠性
+				double localScore = odo_gain * score(map, localPose, readings); // 得分是考虑了里程计的可靠性
 				/*比较最大得分*/
 				if (localScore > currentScore)
 				{

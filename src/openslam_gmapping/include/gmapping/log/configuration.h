@@ -5,14 +5,15 @@
 #include <gmapping/sensor/sensor_base/sensor.h>
 #include <gmapping/log/log_export.h>
 
-namespace GMapping {
+namespace GMapping
+{
 
-class LOG_EXPORT Configuration{
+	class LOG_EXPORT Configuration
+	{
 	public:
 		virtual ~Configuration();
-		virtual SensorMap computeSensorMap() const=0;
-};
+		virtual SensorMap computeSensorMap() const = 0;
+	};
 
 };
 #endif
-

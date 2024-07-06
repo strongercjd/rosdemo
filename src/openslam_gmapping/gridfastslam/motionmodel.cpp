@@ -29,15 +29,15 @@ namespace GMapping
 	MotionModel::drawFromMotion(const OrientedPoint &p, const OrientedPoint &pnew, const OrientedPoint &pold) const
 	{
 		double sxy = 0.3 * srr;
-		OrientedPoint delta = absoluteDifference(pnew, pold); //做差值,并转成矩阵
-		OrientedPoint noisypoint(delta);					  //里程计增量高斯噪声
+		OrientedPoint delta = absoluteDifference(pnew, pold); // 做差值,并转成矩阵
+		OrientedPoint noisypoint(delta);					  // 里程计增量高斯噪声
 		noisypoint.x += sampleGaussian(srr * fabs(delta.x) + str * fabs(delta.theta) + sxy * fabs(delta.y));
 		noisypoint.y += sampleGaussian(srr * fabs(delta.y) + str * fabs(delta.theta) + sxy * fabs(delta.x));
 		noisypoint.theta += sampleGaussian(stt * fabs(delta.theta) + srt * sqrt(delta.x * delta.x + delta.y * delta.y));
 		noisypoint.theta = fmod(noisypoint.theta, 2 * M_PI); // fmod(x,y)返回x 除以y 的余数
-		if (noisypoint.theta > M_PI)						 //超过180度 // 角度归一计算
-			noisypoint.theta -= 2 * M_PI;					 //取-180到0度
-		return absoluteSum(p, noisypoint);					 //将noisypoint进行p矩阵变换
+		if (noisypoint.theta > M_PI)						 // 超过180度 // 角度归一计算
+			noisypoint.theta -= 2 * M_PI;					 // 取-180到0度
+		return absoluteSum(p, noisypoint);					 // 将noisypoint进行p矩阵变换
 	}
 
 	/*

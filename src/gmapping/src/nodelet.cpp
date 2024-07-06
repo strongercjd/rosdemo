@@ -35,21 +35,21 @@
 
 class SlamGMappingNodelet : public nodelet::Nodelet
 {
-  public:
-    SlamGMappingNodelet()  {}
+public:
+  SlamGMappingNodelet() {}
 
-    ~SlamGMappingNodelet() {}
-  
-    virtual void onInit()
-    {
-      NODELET_INFO_STREAM("Initialising Slam GMapping nodelet...");
-      sg_.reset(new SlamGMapping(getNodeHandle(), getPrivateNodeHandle()));
-      NODELET_INFO_STREAM("Starting live SLAM...");
-      sg_->startLiveSlam();
-    }
+  ~SlamGMappingNodelet() {}
 
-  private:  
-    boost::shared_ptr<SlamGMapping> sg_;
+  virtual void onInit()
+  {
+    NODELET_INFO_STREAM("Initialising Slam GMapping nodelet...");
+    sg_.reset(new SlamGMapping(getNodeHandle(), getPrivateNodeHandle()));
+    NODELET_INFO_STREAM("Starting live SLAM...");
+    sg_->startLiveSlam();
+  }
+
+private:
+  boost::shared_ptr<SlamGMapping> sg_;
 };
 
 PLUGINLIB_EXPORT_CLASS(SlamGMappingNodelet, nodelet::Nodelet)

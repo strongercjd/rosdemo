@@ -44,8 +44,7 @@ gmapping算法思路
 (7) 根据粒子权重离散程度选择是否对新的粒子位姿重采样。
 */
 
-int
-main(int argc, char** argv)
+int main(int argc, char **argv)
 {
   ros::init(argc, argv, "slam_gmapping");
   ROS_INFO("[cjd] slam_gmapping start! ");
@@ -53,6 +52,5 @@ main(int argc, char** argv)
   gn.startLiveSlam();
   ros::spin();
 
-  return(0);
+  return (0);
 }
-

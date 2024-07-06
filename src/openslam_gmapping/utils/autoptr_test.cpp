@@ -6,9 +6,10 @@ using namespace GMapping;
 
 typedef autoptr<double> DoubleAutoPtr;
 
-int main(int argc, const char * const * argv){
-	double* d1=new double(10.);
-	double* d2=new double(20.);
+int main(int argc, const char *const *argv)
+{
+	double *d1 = new double(10.);
+	double *d2 = new double(20.);
 	cout << "Construction test" << endl;
 	DoubleAutoPtr pd1(d1);
 	DoubleAutoPtr pd2(d2);
@@ -17,8 +18,8 @@ int main(int argc, const char * const * argv){
 	DoubleAutoPtr pd3(pd1);
 	cout << *pd3 << endl;
 	cout << "assignment" << endl;
-	pd3=pd2;
-	pd1=pd2;
+	pd3 = pd2;
+	pd1 = pd2;
 	cout << *pd1 << " " << *pd2 << " " << *pd3 << " " << endl;
 	cout << "conversion operator" << endl;
 	DoubleAutoPtr nullPtr;

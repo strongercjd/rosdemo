@@ -11,19 +11,22 @@
 #include "gmapping/log/configuration.h"
 #include <gmapping/log/log_export.h>
 
-namespace GMapping {
+namespace GMapping
+{
 
-class LOG_EXPORT SensorLog : public std::list<SensorReading*>{
+	class LOG_EXPORT SensorLog : public std::list<SensorReading *>
+	{
 	public:
-		SensorLog(const SensorMap&);
+		SensorLog(const SensorMap &);
 		~SensorLog();
-		std::istream& load(std::istream& is);
-		OrientedPoint boundingBox(double& xmin, double& ymin, double& xmax, double& ymax) const;
+		std::istream &load(std::istream &is);
+		OrientedPoint boundingBox(double &xmin, double &ymin, double &xmax, double &ymax) const;
+
 	protected:
-		const SensorMap& m_sensorMap;
-		OdometryReading* parseOdometry(std::istream& is, const OdometrySensor* ) const;
-		RangeReading* parseRange(std::istream& is, const RangeSensor* ) const;
-};
+		const SensorMap &m_sensorMap;
+		OdometryReading *parseOdometry(std::istream &is, const OdometrySensor *) const;
+		RangeReading *parseRange(std::istream &is, const RangeSensor *) const;
+	};
 
 };
 

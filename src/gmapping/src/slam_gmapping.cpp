@@ -139,7 +139,7 @@ Initial map dimensions and resolution:
 SlamGMapping::SlamGMapping() : map_to_odom_(tf::Transform(tf::createQuaternionFromRPY(0, 0, 0), tf::Point(0, 0, 0))),
                                laser_count_(0), private_nh_("~"), scan_filter_sub_(NULL), scan_filter_(NULL), transform_thread_(NULL)
 {
-  seed_ = time(NULL);
+  seed_ = time(NULL); // 获取当前时间作为种子
   init();
 }
 
@@ -164,18 +164,18 @@ void SlamGMapping::init()
   // The library is pretty chatty
   // gsp_ = new GMapping::GridSlamProcessor(std::cerr);
   ROS_INFO("[cjd] start new GMapping::GridSlamProcessor ");
-  gsp_ = new GMapping::GridSlamProcessor();//可以理解为这个一个负责GridSlam整个处理的对象
+  gsp_ = new GMapping::GridSlamProcessor(); // 可以理解为这个一个负责GridSlam整个处理的对象
   ROS_INFO("[cjd] end new GMapping::GridSlamProcessor ");
   ROS_ASSERT(gsp_);
 
-  tfB_ = new tf::TransformBroadcaster();//tf的广播器
+  tfB_ = new tf::TransformBroadcaster(); // tf的广播器
   ROS_ASSERT(tfB_);
 
   gsp_laser_ = NULL;
   gsp_odom_ = NULL;
 
-  got_first_scan_ = false;//将激光雷达的标志位设置为0
-  got_map_ = false;//一开始将地图的初始化的标志位设置为0
+  got_first_scan_ = false; // 将激光雷达的标志位设置为0
+  got_map_ = false;        // 一开始将地图的初始化的标志位设置为0
 
   // Parameters used by our GMapping wrapper
   if (!private_nh_.getParam("throttle_scans", throttle_scans_))
@@ -261,19 +261,19 @@ void SlamGMapping::init()
 /*函数订阅了激光扫描、地图等话题，获取到的激光数据后首先通过消息过滤器，实现激光扫描数据的订阅以及tf、frame变换，之后激光数据消息处理回调函数。*/
 void SlamGMapping::startLiveSlam()
 {
-  entropy_publisher_ = private_nh_.advertise<std_msgs::Float64>("entropy", 1, true); 
-  sst_ = node_.advertise<nav_msgs::OccupancyGrid>("map", 1, true);//发布话题初始化，要发布的地图
-  sstm_ = node_.advertise<nav_msgs::MapMetaData>("map_metadata", 1, true);//对应的地图的数据，其实就是.yaml
+  entropy_publisher_ = private_nh_.advertise<std_msgs::Float64>("entropy", 1, true);
+  sst_ = node_.advertise<nav_msgs::OccupancyGrid>("map", 1, true);         // 发布话题初始化，要发布的地图
+  sstm_ = node_.advertise<nav_msgs::MapMetaData>("map_metadata", 1, true); // 对应的地图的数据，其实就是.yaml
   ss_ = node_.advertiseService("dynamic_map", &SlamGMapping::mapCallback, this);
   // 订阅器
-  scan_filter_sub_ = new message_filters::Subscriber<sensor_msgs::LaserScan>(node_, "scan", 5);//订阅激光雷达的信息
-  //tf::MessageFilter可以订阅任何的ROS消息，然后将其缓存，直到这些消息可以转换到目标坐标系，然后进行相应的处理（进入回调函数）
-  //tf::MessageFilter的初始化需要message_filters::Subscriber，tf转换，目标坐标系，等待时间
-  scan_filter_ = new tf::MessageFilter<sensor_msgs::LaserScan>(*scan_filter_sub_, tf_, odom_frame_, 5);//将激光雷达的信息转到odom frame上
-  //当message_filters::Subscriber的消息能够由tf转换到目标坐标系时，调用回调函数，回调函数由tf::MessageFilter::registerCallback()进行注册。
-  scan_filter_->registerCallback(boost::bind(&SlamGMapping::laserCallback, this, _1));//调用laserCallback
+  scan_filter_sub_ = new message_filters::Subscriber<sensor_msgs::LaserScan>(node_, "scan", 5); // 订阅激光雷达的信息
+  // tf::MessageFilter可以订阅任何的ROS消息，然后将其缓存，直到这些消息可以转换到目标坐标系，然后进行相应的处理（进入回调函数）
+  // tf::MessageFilter的初始化需要message_filters::Subscriber，tf转换，目标坐标系，等待时间
+  scan_filter_ = new tf::MessageFilter<sensor_msgs::LaserScan>(*scan_filter_sub_, tf_, odom_frame_, 5); // 将激光雷达的信息转到odom frame上
+  // 当message_filters::Subscriber的消息能够由tf转换到目标坐标系时，调用回调函数，回调函数由tf::MessageFilter::registerCallback()进行注册。
+  scan_filter_->registerCallback(boost::bind(&SlamGMapping::laserCallback, this, _1)); // 调用laserCallback
 
-  transform_thread_ = new boost::thread(boost::bind(&SlamGMapping::publishLoop, this, transform_publish_period_));//publishLoop为发布的周期
+  transform_thread_ = new boost::thread(boost::bind(&SlamGMapping::publishLoop, this, transform_publish_period_)); // publishLoop为发布的周期
 }
 
 void SlamGMapping::startReplay(const std::string &bag_fname, std::string scan_topic)
@@ -349,12 +349,12 @@ void SlamGMapping::startReplay(const std::string &bag_fname, std::string scan_to
   bag.close();
 }
 
-void SlamGMapping::publishLoop(double transform_publish_period)//定义发布的周期
+void SlamGMapping::publishLoop(double transform_publish_period) // 定义发布的周期
 {
   if (transform_publish_period == 0)
     return;
 
-  ros::Rate r(1.0 / transform_publish_period);//按这个速率来发布
+  ros::Rate r(1.0 / transform_publish_period); // 按这个速率来发布
   while (ros::ok())
   {
     publishTransform();
@@ -381,12 +381,12 @@ SlamGMapping::~SlamGMapping()
     delete scan_filter_sub_;
 }
 
-bool SlamGMapping::getOdomPose(GMapping::OrientedPoint &gmap_pose, const ros::Time &t)//把激光的坐标系转到odom
+bool SlamGMapping::getOdomPose(GMapping::OrientedPoint &gmap_pose, const ros::Time &t) // 把激光的坐标系转到odom
 {
   // Get the pose of the centered laser at the right time
   centered_laser_pose_.stamp_ = t;
   // Get the laser's pose that is centered
-  tf::Stamped<tf::Transform> odom_pose;//odom的tf
+  tf::Stamped<tf::Transform> odom_pose; // odom的tf
   try
   {
     tf_.transformPose(odom_frame_, centered_laser_pose_, odom_pose);
@@ -396,23 +396,23 @@ bool SlamGMapping::getOdomPose(GMapping::OrientedPoint &gmap_pose, const ros::Ti
     ROS_WARN("Failed to compute odom pose, skipping scan (%s)", e.what());
     return false;
   }
-  double yaw = tf::getYaw(odom_pose.getRotation());//odom的航向角（累计误差如何纠正）
-  //gmapping当前获得的位姿由odom提供
+  double yaw = tf::getYaw(odom_pose.getRotation()); // odom的航向角（累计误差如何纠正）
+  // gmapping当前获得的位姿由odom提供
   gmap_pose = GMapping::OrientedPoint(odom_pose.getOrigin().x(),
                                       odom_pose.getOrigin().y(),
                                       yaw);
   return true;
 }
 
-bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地图器
+bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan) // 初始化地图器
 {
   laser_frame_ = scan.header.frame_id;
   // Get the laser's pose, relative to base.
-  tf::Stamped<tf::Pose> ident;//定义位姿
-  tf::Stamped<tf::Transform> laser_pose;//定义激光雷达位姿信息
-  ident.setIdentity();//设为单位矩阵
-  ident.frame_id_ = laser_frame_;//一般为laser_link
-  ident.stamp_ = scan.header.stamp;//激光雷达时间戳
+  tf::Stamped<tf::Pose> ident;           // 定义位姿
+  tf::Stamped<tf::Transform> laser_pose; // 定义激光雷达位姿信息
+  ident.setIdentity();                   // 设为单位矩阵
+  ident.frame_id_ = laser_frame_;        // 一般为laser_link
+  ident.stamp_ = scan.header.stamp;      // 激光雷达时间戳
   try
   {
     tf_.transformPose(base_frame_, ident, laser_pose);
@@ -445,7 +445,7 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
 
   // gmapping doesnt take roll or pitch into account. So check for correct sensor alignment.
   // 不考虑滚动或俯仰。因此，检查传感器是否正确对齐
-  if (fabs(fabs(up.z()) - 1) > 0.001)//“激光器必须安装在平面上！Z坐标必须是1或-1，-1表示雷达倒着
+  if (fabs(fabs(up.z()) - 1) > 0.001) // “激光器必须安装在平面上！Z坐标必须是1或-1，-1表示雷达倒着
   {
     ROS_WARN("Laser has to be mounted planar! Z-coordinate has to be 1 or -1, but gave: %.5f",
              up.z());
@@ -456,15 +456,15 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
 
   double angle_center = (scan.angle_min + scan.angle_max) / 2;
 
-  if (up.z() > 0)//向上安装
+  if (up.z() > 0) // 向上安装
   {
-    do_reverse_range_ = scan.angle_min > scan.angle_max;//判断激光长度范围是不是取反了
+    do_reverse_range_ = scan.angle_min > scan.angle_max; // 判断激光长度范围是不是取反了
     centered_laser_pose_ = tf::Stamped<tf::Pose>(tf::Transform(tf::createQuaternionFromRPY(0, 0, angle_center),
                                                                tf::Vector3(0, 0, 0)),
                                                  ros::Time::now(), laser_frame_);
     ROS_INFO("Laser is mounted upwards.");
   }
-  else//向下安装
+  else // 向下安装
   {
     do_reverse_range_ = scan.angle_min < scan.angle_max;
     centered_laser_pose_ = tf::Stamped<tf::Pose>(tf::Transform(tf::createQuaternionFromRPY(M_PI, 0, -angle_center),
@@ -474,10 +474,10 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
   }
 
   // Compute the angles of the laser from -x to x, basically symmetric and in increasing order
-  laser_angles_.resize(scan.ranges.size());//分配激光雷达角度容器空间
+  laser_angles_.resize(scan.ranges.size()); // 分配激光雷达角度容器空间
   // Make sure angles are started so that they are centered
-  double theta = -std::fabs(scan.angle_min - scan.angle_max) / 2;//求出中间角度的负数即使其实起始位姿角度
-  //将点云角度从theta起始角度开始,然后后面每一个点都添加角度增量
+  double theta = -std::fabs(scan.angle_min - scan.angle_max) / 2; // 求出中间角度的负数即使其实起始位姿角度
+  // 将点云角度从theta起始角度开始,然后后面每一个点都添加角度增量
   for (unsigned int i = 0; i < scan.ranges.size(); ++i)
   {
     laser_angles_[i] = theta;
@@ -489,11 +489,11 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
   ROS_DEBUG("Laser angles in top-down centered laser-frame: min: %.3f max: %.3f inc: %.3f", laser_angles_.front(),
             laser_angles_.back(), std::fabs(scan.angle_increment));
 
-  GMapping::OrientedPoint gmap_pose(0, 0, 0);//初始化姿态
+  GMapping::OrientedPoint gmap_pose(0, 0, 0); // 初始化姿态
 
   // setting maxRange and maxUrange here so we can set a reasonable default
   // 创建话题句柄
-  ros::NodeHandle private_nh_("~");//显示话题的Publisher
+  ros::NodeHandle private_nh_("~"); // 显示话题的Publisher
   if (!private_nh_.getParam("maxRange", maxRange_))
     maxRange_ = scan.range_max - 0.01;
   if (!private_nh_.getParam("maxUrange", maxUrange_))
@@ -505,24 +505,24 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
   // actual increment is negative, we'll swap the order of ranges before
   // feeding each scan to GMapping.
   // 创建RangeSensor对象
-  gsp_laser_ = new GMapping::RangeSensor("FLASER",//激光名称
-                                         gsp_laser_beam_count_,//激光点数量
-                                         fabs(scan.angle_increment),//角度跨度
-                                         gmap_pose,//初始位姿
+  gsp_laser_ = new GMapping::RangeSensor("FLASER",                   // 激光名称
+                                         gsp_laser_beam_count_,      // 激光点数量
+                                         fabs(scan.angle_increment), // 角度跨度
+                                         gmap_pose,                  // 初始位姿
                                          0.0,
-                                         maxRange_);//最大长度
-  ROS_ASSERT(gsp_laser_);//判断是否创建指针成功
+                                         maxRange_); // 最大长度
+  ROS_ASSERT(gsp_laser_);                            // 判断是否创建指针成功
 
   GMapping::SensorMap smap;
   // make_pair将元素组成结构体
   smap.insert(make_pair(gsp_laser_->getName(), gsp_laser_));
   gsp_->setSensorMap(smap);
 
-  gsp_odom_ = new GMapping::OdometrySensor(odom_frame_);//创建里程计指针对象
+  gsp_odom_ = new GMapping::OdometrySensor(odom_frame_); // 创建里程计指针对象
   ROS_ASSERT(gsp_odom_);
 
   /// @todo Expose setting an initial pose
-  //设置初始位姿
+  // 设置初始位姿
   GMapping::OrientedPoint initialPose;
   // 获取里程计位姿
   if (!getOdomPose(initialPose, scan.header.stamp))
@@ -538,10 +538,10 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
   gsp_->setMotionModelParameters(srr_, srt_, str_, stt_);
   // 设置更新距离
   gsp_->setUpdateDistances(linearUpdate_, angularUpdate_, resampleThreshold_);
-  gsp_->setUpdatePeriod(temporalUpdate_);//设置更新周期
-  gsp_->setgenerateMap(false);//生成地图
+  gsp_->setUpdatePeriod(temporalUpdate_); // 设置更新周期
+  gsp_->setgenerateMap(false);            // 生成地图
   gsp_->GridSlamProcessor::init(particles_, xmin_, ymin_, xmax_, ymax_,
-                                delta_, initialPose);//栅格地图SLAM过程初始化
+                                delta_, initialPose); // 栅格地图SLAM过程初始化
   gsp_->setllsamplerange(llsamplerange_);
   gsp_->setllsamplestep(llsamplestep_);
   /// @todo Check these calls; in the gmapping gui, they use
@@ -549,7 +549,7 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
   /// lasamplerange.  It was probably a typo, but who knows.
   gsp_->setlasamplerange(lasamplerange_);
   gsp_->setlasamplestep(lasamplestep_);
-  gsp_->setminimumScore(minimum_score_);//得分初始化
+  gsp_->setminimumScore(minimum_score_); // 得分初始化
 
   // Call the sampling function once to set the seed.
   GMapping::sampleGaussian(1, seed_);
@@ -567,16 +567,16 @@ bool SlamGMapping::initMapper(const sensor_msgs::LaserScan &scan)//初始化地�
  * */
 bool SlamGMapping::addScan(const sensor_msgs::LaserScan &scan, GMapping::OrientedPoint &gmap_pose)
 {
-  if (!getOdomPose(gmap_pose, scan.header.stamp))//根据激光点云头时间,获取里程计位姿
+  if (!getOdomPose(gmap_pose, scan.header.stamp)) // 根据激光点云头时间,获取里程计位姿
     return false;
 
-  if (scan.ranges.size() != gsp_laser_beam_count_)//激光点云数量不符合实际硬件参数,停止
+  if (scan.ranges.size() != gsp_laser_beam_count_) // 激光点云数量不符合实际硬件参数,停止
     return false;
 
   // GMapping wants an array of doubles...
-  double *ranges_double = new double[scan.ranges.size()];//分配激光空间
+  double *ranges_double = new double[scan.ranges.size()]; // 分配激光空间
   // If the angle increment is negative, we have to invert the order of the readings.
-  if (do_reverse_range_)//激光装反了的
+  if (do_reverse_range_) // 激光装反了的
   {
     ROS_DEBUG("Inverting scan");
     int num_ranges = scan.ranges.size();
@@ -584,20 +584,20 @@ bool SlamGMapping::addScan(const sensor_msgs::LaserScan &scan, GMapping::Oriente
     {
       // Must filter out short readings, because the mapper won't
       if (scan.ranges[num_ranges - i - 1] < scan.range_min)
-        ranges_double[i] = (double)scan.range_max;//最大值即是异常值
+        ranges_double[i] = (double)scan.range_max; // 最大值即是异常值
       else
-        ranges_double[i] = (double)scan.ranges[num_ranges - i - 1];//否则逆序存储
+        ranges_double[i] = (double)scan.ranges[num_ranges - i - 1]; // 否则逆序存储
     }
   }
   else
   {
-    for (unsigned int i = 0; i < scan.ranges.size(); i++)//正着安转激光雷达
+    for (unsigned int i = 0; i < scan.ranges.size(); i++) // 正着安转激光雷达
     {
       // Must filter out short readings, because the mapper won't
-      if (scan.ranges[i] < scan.range_min)//比最小测距距离还小,则定义为最大值,后面清理
+      if (scan.ranges[i] < scan.range_min) // 比最小测距距离还小,则定义为最大值,后面清理
         ranges_double[i] = (double)scan.range_max;
       else
-        ranges_double[i] = (double)scan.ranges[i];//正序保存
+        ranges_double[i] = (double)scan.ranges[i]; // 正序保存
     }
   }
   //  读取激光点云数据
@@ -620,15 +620,14 @@ bool SlamGMapping::addScan(const sensor_msgs::LaserScan &scan, GMapping::Oriente
             gmap_pose.theta);
             */
   ROS_DEBUG("processing scan");
-  //addscan()函数只是将获取到的scan消息作一下处理，过滤掉无效值，将处理过的数据传入processScan()函数,
+  // addscan()函数只是将获取到的scan消息作一下处理，过滤掉无效值，将处理过的数据传入processScan()函数,
 
-
-  //该函数即是openslam_gmappinig核心算法
-  //该函数的功能：
-  // 1.利用运动模型更新里程计分布。
-  // 2.利用最近的一次观测来提高proposal分布。(scan-match).
-  // 3.利用proposal分布+激光雷达数据来确定各个粒子的权重.
-  // 4.对粒子进行重采样。
+  // 该函数即是openslam_gmappinig核心算法
+  // 该函数的功能：
+  //  1.利用运动模型更新里程计分布。
+  //  2.利用最近的一次观测来提高proposal分布。(scan-match).
+  //  3.利用proposal分布+激光雷达数据来确定各个粒子的权重.
+  //  4.对粒子进行重采样。
   return gsp_->processScan(reading);
 }
 /*
@@ -641,42 +640,42 @@ bool SlamGMapping::addScan(const sensor_msgs::LaserScan &scan, GMapping::Oriente
 void SlamGMapping::laserCallback(const sensor_msgs::LaserScan::ConstPtr &scan)
 {
   laser_count_++;
-  if ((laser_count_ % throttle_scans_) != 0) //判断是否丢弃
+  if ((laser_count_ % throttle_scans_) != 0) // 判断是否丢弃
     return;
 
   static ros::Time last_map_update(0, 0);
 
   // We can't initialize the mapper until we've got the first scan
-  if (!got_first_scan_) //直到非第一帧扫描时，初始化地图
+  if (!got_first_scan_) // 直到非第一帧扫描时，初始化地图
   {
     if (!initMapper(*scan))
       return;
     got_first_scan_ = true;
   }
 
-  GMapping::OrientedPoint odom_pose;//odom下的位姿
+  GMapping::OrientedPoint odom_pose; // odom下的位姿
 
-  if (addScan(*scan, odom_pose)) //添加激光扫描数据,对新激光，结合里程计数据进行粒子滤波矫正得出最新位置
+  if (addScan(*scan, odom_pose)) // 添加激光扫描数据,对新激光，结合里程计数据进行粒子滤波矫正得出最新位置
   {
     ROS_DEBUG("scan processed");
     // 以下通过getBestParticle的位置（即，当前激光位置）和里程计最终，算出map-to-odom，发布出去
-    //做了粒子滤波的操作。用RB 粒子滤波，获得最有的位置
-    GMapping::OrientedPoint mpose = gsp_->getParticles()[gsp_->getBestParticleIndex()].pose; //获取粒子滤波最佳匹配
+    // 做了粒子滤波的操作。用RB 粒子滤波，获得最有的位置
+    GMapping::OrientedPoint mpose = gsp_->getParticles()[gsp_->getBestParticleIndex()].pose; // 获取粒子滤波最佳匹配
     ROS_DEBUG("new best pose: %.3f %.3f %.3f", mpose.x, mpose.y, mpose.theta);
     ROS_DEBUG("odom pose: %.3f %.3f %.3f", odom_pose.x, odom_pose.y, odom_pose.theta);
     ROS_DEBUG("correction: %.3f %.3f %.3f", mpose.x - odom_pose.x, mpose.y - odom_pose.y, mpose.theta - odom_pose.theta);
 
-    tf::Transform laser_to_map = tf::Transform(tf::createQuaternionFromRPY(0, 0, mpose.theta), tf::Vector3(mpose.x, mpose.y, 0.0)).inverse();    //激光到地图tf变换
-    tf::Transform odom_to_laser = tf::Transform(tf::createQuaternionFromRPY(0, 0, odom_pose.theta), tf::Vector3(odom_pose.x, odom_pose.y, 0.0)); //里程计到地图tf变换
+    tf::Transform laser_to_map = tf::Transform(tf::createQuaternionFromRPY(0, 0, mpose.theta), tf::Vector3(mpose.x, mpose.y, 0.0)).inverse();    // 激光到地图tf变换
+    tf::Transform odom_to_laser = tf::Transform(tf::createQuaternionFromRPY(0, 0, odom_pose.theta), tf::Vector3(odom_pose.x, odom_pose.y, 0.0)); // 里程计到地图tf变换
 
-    map_to_odom_mutex_.lock(); //线程锁->上锁
-    //此处的map_to_odom应该是slam建立的map，让其跟odom的位姿重合。从而使得建立的map围绕着机器人的odom。
-    map_to_odom_ = (odom_to_laser * laser_to_map).inverse();//考虑了odom的累计误差，由laser scan处理了
-    map_to_odom_mutex_.unlock(); //线程锁->解锁
+    map_to_odom_mutex_.lock(); // 线程锁->上锁
+    // 此处的map_to_odom应该是slam建立的map，让其跟odom的位姿重合。从而使得建立的map围绕着机器人的odom。
+    map_to_odom_ = (odom_to_laser * laser_to_map).inverse(); // 考虑了odom的累计误差，由laser scan处理了
+    map_to_odom_mutex_.unlock();                             // 线程锁->解锁
 
     if (!got_map_ || (scan->header.stamp - last_map_update) > map_update_interval_) ////当满足一定时间间隔更新地图
     {
-      updateMap(*scan); //地图更新
+      updateMap(*scan); // 地图更新
       last_map_update = scan->header.stamp;
       ROS_DEBUG("Updated the map");
     }
@@ -712,23 +711,23 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
 {
   ROS_DEBUG("Update map");
   boost::mutex::scoped_lock map_lock(map_mutex_);
-  GMapping::ScanMatcher matcher;// 定义matcher 并设置参数，为地图更新做准备
+  GMapping::ScanMatcher matcher; // 定义matcher 并设置参数，为地图更新做准备
 
   matcher.setLaserParameters(scan.ranges.size(), &(laser_angles_[0]),
-                             gsp_laser_->getPose());//设置laser的参数，里面包含了pose
+                             gsp_laser_->getPose()); // 设置laser的参数，里面包含了pose
 
   matcher.setlaserMaxRange(maxRange_);
   matcher.setusableRange(maxUrange_);
   matcher.setgenerateMap(true);
 
   GMapping::GridSlamProcessor::Particle best =
-      gsp_->getParticles()[gsp_->getBestParticleIndex()]; //将权重最大的粒子作为里程计下一时刻的最优解
+      gsp_->getParticles()[gsp_->getBestParticleIndex()]; // 将权重最大的粒子作为里程计下一时刻的最优解
   std_msgs::Float64 entropy;
-  entropy.data = computePoseEntropy();//计算粒子集的熵
+  entropy.data = computePoseEntropy(); // 计算粒子集的熵
   if (entropy.data > 0.0)
     entropy_publisher_.publish(entropy);
 
-  if (!got_map_)//如果没有地图，便初始化一个地图,
+  if (!got_map_) // 如果没有地图，便初始化一个地图,
   {
     map_.map.info.resolution = delta_;
     map_.map.info.origin.position.x = 0.0;
@@ -741,15 +740,15 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
   }
 
   GMapping::Point center;
-  center.x = (xmin_ + xmax_) / 2.0;// xmin，max ，ymin  max 地图边界坐标 center 中心坐标
+  center.x = (xmin_ + xmax_) / 2.0; // xmin，max ，ymin  max 地图边界坐标 center 中心坐标
   center.y = (ymin_ + ymax_) / 2.0;
-  //在GMapping中每个粒子都维护了一个地图，并最终采用了最优粒子的地图。它们使用类GMapping::ScanMatcherMap来描述地图
+  // 在GMapping中每个粒子都维护了一个地图，并最终采用了最优粒子的地图。它们使用类GMapping::ScanMatcherMap来描述地图
   GMapping::ScanMatcherMap smap(center, xmin_, ymin_, xmax_, ymax_,
                                 delta_);
 
   ROS_DEBUG("Trajectory tree:");
-  //以下得到机器人最优的携带地图路径,重新计算栅格单元的概率.
-  for (GMapping::GridSlamProcessor::TNode *n = best.node;//最好粒子的pose其实也是相当于前面的mpose（也是跟odom相关联）
+  // 以下得到机器人最优的携带地图路径,重新计算栅格单元的概率.
+  for (GMapping::GridSlamProcessor::TNode *n = best.node; // 最好粒子的pose其实也是相当于前面的mpose（也是跟odom相关联）
        n;
        n = n->parent)
   {
@@ -762,13 +761,13 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
       ROS_DEBUG("Reading is NULL");
       continue;
     }
-    matcher.invalidateActiveArea();//有效区域还没计算，等待计算
-    matcher.computeActiveArea(smap, n->pose, &((*n->reading)[0]));//计算有效区域（跟odom联系了）
-    matcher.registerScan(smap, n->pose, &((*n->reading)[0]));//匹配扫描，根据Bresenham算法确定激光扫过的单元格，进行改良跟新
+    matcher.invalidateActiveArea();                                // 有效区域还没计算，等待计算
+    matcher.computeActiveArea(smap, n->pose, &((*n->reading)[0])); // 计算有效区域（跟odom联系了）
+    matcher.registerScan(smap, n->pose, &((*n->reading)[0]));      // 匹配扫描，根据Bresenham算法确定激光扫过的单元格，进行改良跟新
   }
 
   // the map may have expanded, so resize ros message as well
-  if (map_.map.info.width != (unsigned int)smap.getMapSizeX() || map_.map.info.height != (unsigned int)smap.getMapSizeY())//地图已膨胀，更新地图消息
+  if (map_.map.info.width != (unsigned int)smap.getMapSizeX() || map_.map.info.height != (unsigned int)smap.getMapSizeY()) // 地图已膨胀，更新地图消息
   {
 
     // NOTE: The results of ScanMatcherMap::getSize() are different from the parameters given to the constructor
@@ -792,7 +791,7 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
     ROS_DEBUG("map origin: (%f, %f)", map_.map.info.origin.position.x, map_.map.info.origin.position.y);
   }
   // 更新地图栅格值（看有没有障碍物）
-  for (int x = 0; x < smap.getMapSizeX(); x++)//基于获得的odom的smap
+  for (int x = 0; x < smap.getMapSizeX(); x++) // 基于获得的odom的smap
   {
     for (int y = 0; y < smap.getMapSizeY(); y++)
     {
@@ -800,9 +799,9 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
       GMapping::IntPoint p(x, y);
       double occ = smap.cell(p);
       assert(occ <= 1.0);
-      if (occ < 0)//未知空间
+      if (occ < 0) // 未知空间
         map_.map.data[MAP_IDX(map_.map.info.width, x, y)] = -1;
-      else if (occ > occ_thresh_)//超过阈值，为障碍物
+      else if (occ > occ_thresh_) // 超过阈值，为障碍物
       {
         // map_.map.data[MAP_IDX(map_.map.info.width, x, y)] = (int)round(occ*100.0);
         map_.map.data[MAP_IDX(map_.map.info.width, x, y)] = 100;
@@ -811,14 +810,14 @@ void SlamGMapping::updateMap(const sensor_msgs::LaserScan &scan)
         map_.map.data[MAP_IDX(map_.map.info.width, x, y)] = 0;
     }
   }
-  got_map_ = true;//地图初始化后，就不需要改变了
+  got_map_ = true; // 地图初始化后，就不需要改变了
 
   // make sure to set the header information on the map
   map_.map.header.stamp = ros::Time::now();
   map_.map.header.frame_id = tf_.resolve(map_frame_);
 
-  sst_.publish(map_.map);//把地图发布出去
-  sstm_.publish(map_.map.info);//把地图的信息也发布出去
+  sst_.publish(map_.map);       // 把地图发布出去
+  sstm_.publish(map_.map.info); // 把地图的信息也发布出去
 }
 
 bool SlamGMapping::mapCallback(nav_msgs::GetMap::Request &req,

@@ -14,14 +14,14 @@ inline void GridSlamProcessor::scanMatch(const double *plainReading)
 {
   // sample a new pose from each scan in the reference
 
-  double sumScore = 0;                                                                   //总得分初始化
-  for (ParticleVector::iterator it = m_particles.begin(); it != m_particles.end(); it++) //对每个粒子都进行优化
+  double sumScore = 0;                                                                   // 总得分初始化
+  for (ParticleVector::iterator it = m_particles.begin(); it != m_particles.end(); it++) // 对每个粒子都进行优化
   {
     OrientedPoint corrected;
     double score, l, s;
-    score = m_matcher.optimize(corrected, it->map, it->pose, plainReading); //计算每个粒子的得分，函数主要入口 优化
+    score = m_matcher.optimize(corrected, it->map, it->pose, plainReading); // 计算每个粒子的得分，函数主要入口 优化
     //    it->pose=corrected;
-    if (score > m_minimumScore) //如果分值大于有效最小阈值,就进行更新位姿
+    if (score > m_minimumScore) // 如果分值大于有效最小阈值,就进行更新位姿
     {
       it->pose = corrected;
     }
@@ -34,8 +34,8 @@ inline void GridSlamProcessor::scanMatch(const double *plainReading)
         m_infoStream << "op:" << m_odoPose.x << " " << m_odoPose.y << " " << m_odoPose.theta << std::endl;
       }
     }
-    //粒子的最优位姿计算了之后，重新计算粒子的权重，optimize得到了最优位姿，likelihoodAndScore算最优位姿的得分，分值为:l
-    m_matcher.likelihoodAndScore(s, l, it->map, it->pose, plainReading); //计算粒子似然权重和
+    // 粒子的最优位姿计算了之后，重新计算粒子的权重，optimize得到了最优位姿，likelihoodAndScore算最优位姿的得分，分值为:l
+    m_matcher.likelihoodAndScore(s, l, it->map, it->pose, plainReading); // 计算粒子似然权重和
     sumScore += score;
     it->weight += l;
     it->weightSum += l;
@@ -43,10 +43,10 @@ inline void GridSlamProcessor::scanMatch(const double *plainReading)
     // set up the selective copy of the active area
     // by detaching the areas that will be updated
     m_matcher.invalidateActiveArea();
-    m_matcher.computeActiveArea(it->map, it->pose, plainReading); //计算粒子扫描到的地图上的自由空间
+    m_matcher.computeActiveArea(it->map, it->pose, plainReading); // 计算粒子扫描到的地图上的自由空间
   }
   if (m_infoStream)
-    m_infoStream << "Average Scan Matching Score=" << sumScore / m_particles.size() << std::endl;//打印平均分
+    m_infoStream << "Average Scan Matching Score=" << sumScore / m_particles.size() << std::endl; // 打印平均分
 }
 
 inline void GridSlamProcessor::normalize()
@@ -92,10 +92,10 @@ inline void GridSlamProcessor::normalize()
 inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSize, const RangeReading *reading)
 {
 
-  bool hasResampled = false; //重采样完成标志
+  bool hasResampled = false; // 重采样完成标志
 
-  TNodeVector oldGeneration;                            //存储粒子状态的容器 Vector
-  for (unsigned int i = 0; i < m_particles.size(); i++) //粒子状态存储
+  TNodeVector oldGeneration;                            // 存储粒子状态的容器 Vector
+  for (unsigned int i = 0; i < m_particles.size(); i++) // 粒子状态存储
   {
     oldGeneration.push_back(m_particles[i].node);
   }
@@ -107,9 +107,9 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
       m_infoStream << "*************RESAMPLE***************" << std::endl;
 
     uniform_resampler<double, double> resampler;
-    m_indexes = resampler.resampleIndexes(m_weights, adaptSize); //返回一个std::vector<unsigned int>类型的数组，记录了采样后的样本在原始粒子集合的索引。
+    m_indexes = resampler.resampleIndexes(m_weights, adaptSize); // 返回一个std::vector<unsigned int>类型的数组，记录了采样后的样本在原始粒子集合的索引。
 
-    if (m_outputStream.is_open()) //保存文件
+    if (m_outputStream.is_open()) // 保存文件
     {
       m_outputStream << "RESAMPLE " << m_indexes.size() << " ";
       for (std::vector<unsigned int>::const_iterator it = m_indexes.begin(); it != m_indexes.end(); it++)
@@ -119,14 +119,14 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
       m_outputStream << std::endl;
     }
 
-    onResampleUpdate(); //空的 虚函数
+    onResampleUpdate(); // 空的 虚函数
     // BEGIN: BUILDING TREE
-    ParticleVector temp; //用于记录采样后的粒子集合
+    ParticleVector temp; // 用于记录采样后的粒子集合
     unsigned int j = 0;
     std::vector<unsigned int> deletedParticles; // this is for deleteing the particles which have been resampled away.
 
     //		cerr << "Existing Nodes:" ;
-    for (unsigned int i = 0; i < m_indexes.size(); i++) //按照索引值遍历，记录不在索引中的粒子，之后再删除
+    for (unsigned int i = 0; i < m_indexes.size(); i++) // 按照索引值遍历，记录不在索引中的粒子，之后再删除
     {
       //			cerr << " " << m_indexes[i];
       while (j < m_indexes[i])
@@ -136,7 +136,7 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
       }
       if (j == m_indexes[i])
         j++;
-      Particle &p = m_particles[m_indexes[i]]; //为各个粒子更新位姿与传感器数据
+      Particle &p = m_particles[m_indexes[i]]; // 为各个粒子更新位姿与传感器数据
       TNode *node = 0;
       TNode *oldNode = oldGeneration[m_indexes[i]];
       //			cerr << i << "->" << m_indexes[i] << "B("<<oldNode->childs <<") ";
@@ -145,18 +145,18 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
       node->reading = reading;
       //			cerr << "A("<<node->parent->childs <<") " <<endl;
 
-      temp.push_back(p); //将选取的样本记录在集合temp中
+      temp.push_back(p); // 将选取的样本记录在集合temp中
       temp.back().node = node;
       temp.back().previousIndex = m_indexes[i];
     }
-    while (j < m_indexes.size()) //记录剩余粒子
+    while (j < m_indexes.size()) // 记录剩余粒子
     {
       deletedParticles.push_back(j);
       j++;
     }
     //		cerr << endl;
     std::cerr << "Deleting Nodes:";
-    for (unsigned int i = 0; i < deletedParticles.size(); i++) //释放内存
+    for (unsigned int i = 0; i < deletedParticles.size(); i++) // 释放内存
     {
       std::cerr << " " << deletedParticles[i];
       delete m_particles[deletedParticles[i]].node;
@@ -169,7 +169,7 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
     m_particles.clear();
     std::cerr << "Done" << std::endl;
     std::cerr << "Copying Particles and  Registering  scans...";
-    for (ParticleVector::iterator it = temp.begin(); it != temp.end(); it++) //为重采样的粒子更新地图
+    for (ParticleVector::iterator it = temp.begin(); it != temp.end(); it++) // 为重采样的粒子更新地图
     {
       it->setWeight(0);
       m_matcher.invalidateActiveArea();
@@ -179,7 +179,7 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
     std::cerr << " Done" << std::endl;
     hasResampled = true;
   }
-  else //更新粒子轨迹和地图
+  else // 更新粒子轨迹和地图
   {
     int index = 0;
     std::cerr << "Registering Scans:";
@@ -197,7 +197,7 @@ inline bool GridSlamProcessor::resample(const double *plainReading, int adaptSiz
 
       // END: BUILDING TREE
       m_matcher.invalidateActiveArea();
-      m_matcher.registerScan(it->map, it->pose, plainReading); //计算占用栅格地图
+      m_matcher.registerScan(it->map, it->pose, plainReading); // 计算占用栅格地图
       it->previousIndex = index;
       index++;
       node_it++;

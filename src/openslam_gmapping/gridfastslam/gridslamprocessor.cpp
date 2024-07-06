@@ -8,8 +8,8 @@
 #include <gmapping/utils/stat.h>
 #include "gmapping/gridfastslam/gridslamprocessor.h"
 
-//#define MAP_CONSISTENCY_CHECK
-//#define GENERATE_TRAJECTORIES
+// #define MAP_CONSISTENCY_CHECK
+// #define GENERATE_TRAJECTORIES
 
 namespace GMapping
 {
@@ -344,7 +344,7 @@ namespace GMapping
   {
 
     /**retireve the position from the reading, and compute the odometry*/
-    OrientedPoint relPose = reading.getPose(); //得到当前的里程计的位置
+    OrientedPoint relPose = reading.getPose(); // 得到当前的里程计的位置
     if (!m_count)                              // m_count的作用：仅用于区分第0次和其他，第0次是特殊处理,将里程计位姿赋值给激光点云位姿
     {
       m_lastPartPose = m_odoPose = relPose;
@@ -358,8 +358,8 @@ namespace GMapping
       // it->pose  表示机器人上一时刻的最优位置  粒子的位姿(机器人的位姿)
       // relPose   表示里程计算出来的当前位置
       // m_odoPose 表示里程计上一次的位置
-      //由relPose, m_odoPose的里程计位姿变化量,进行高斯分布过滤,获得位姿来更新粒子位姿
-      pose = m_motionModel.drawFromMotion(it->pose, relPose, m_odoPose); //里程计误差模型构建、叠加，// 运动模型更新
+      // 由relPose, m_odoPose的里程计位姿变化量,进行高斯分布过滤,获得位姿来更新粒子位姿
+      pose = m_motionModel.drawFromMotion(it->pose, relPose, m_odoPose); // 里程计误差模型构建、叠加，// 运动模型更新
     }
 
     // update the output file
@@ -415,19 +415,19 @@ namespace GMapping
       cerr << "***********************************************************************" << endl;
     }
 
-    m_odoPose = relPose; //更新里程计上一时刻都位姿
+    m_odoPose = relPose; // 更新里程计上一时刻都位姿
 
     bool processed = false;
 
     // process a scan only if the robot has traveled a given distance or a certain amount of time has elapsed  判断位移超过阈值或时间超出执行激光点云处理
-    if (!m_count                                                                  //第一次
-        || m_linearDistance >= m_linearThresholdDistance                          //超过阈值距离
-        || m_angularDistance >= m_angularThresholdDistance                        //超过阈值角度
-        || (period_ >= 0.0 && (reading.getTime() - last_update_time_) > period_)) //与上一桢时间相隔超过设定周期
+    if (!m_count                                                                  // 第一次
+        || m_linearDistance >= m_linearThresholdDistance                          // 超过阈值距离
+        || m_angularDistance >= m_angularThresholdDistance                        // 超过阈值角度
+        || (period_ >= 0.0 && (reading.getTime() - last_update_time_) > period_)) // 与上一桢时间相隔超过设定周期
     {
-      last_update_time_ = reading.getTime(); //更新上一刻时钟
+      last_update_time_ = reading.getTime(); // 更新上一刻时钟
 
-      if (m_outputStream.is_open()) //文件可读
+      if (m_outputStream.is_open()) // 文件可读
       {
         m_outputStream << setiosflags(ios::fixed) << setprecision(6);
         // 这是格式化输出流
@@ -446,32 +446,32 @@ namespace GMapping
            << " " << reading.getPose().theta << endl;
 
       // this is for converting the reading in a scan-matcher feedable form
-      assert(reading.size() == m_beams);          //读取激光点云空间
-      double *plainReading = new double[m_beams]; //创建点云对象
+      assert(reading.size() == m_beams);          // 读取激光点云空间
+      double *plainReading = new double[m_beams]; // 创建点云对象
       for (unsigned int i = 0; i < m_beams; i++)
       {
-        plainReading[i] = reading[i]; //存储点云数据,用于扫描匹配
+        plainReading[i] = reading[i]; // 存储点云数据,用于扫描匹配
       }
-      m_infoStream << "m_count " << m_count << endl; //第几桢的点云
+      m_infoStream << "m_count " << m_count << endl; // 第几桢的点云
       /*激光数据复制*/
       RangeReading *reading_copy =
           new RangeReading(reading.size(),
                            &(reading[0]),
                            static_cast<const RangeSensor *>(reading.getSensor()),
-                           reading.getTime()); //深拷贝
+                           reading.getTime()); // 深拷贝
 
       if (m_count > 0)
       {
-        scanMatch(plainReading);      //扫描匹配
-        if (m_outputStream.is_open()) //如果文件可以打开
+        scanMatch(plainReading);      // 扫描匹配
+        if (m_outputStream.is_open()) // 如果文件可以打开
         {
-          m_outputStream << "LASER_READING " << reading.size() << " "; //显示激光点云数量有效位数2位
+          m_outputStream << "LASER_READING " << reading.size() << " "; // 显示激光点云数量有效位数2位
           m_outputStream << setiosflags(ios::fixed) << setprecision(2);
           for (RangeReading::const_iterator b = reading.begin(); b != reading.end(); b++)
           {
             m_outputStream << *b << " ";
           }
-          //读取激光数据并显示
+          // 读取激光数据并显示
           OrientedPoint p = reading.getPose();
           m_outputStream << setiosflags(ios::fixed) << setprecision(6);
           m_outputStream << p.x << " " << p.y << " " << p.theta << " " << reading.getTime() << endl;
@@ -486,8 +486,8 @@ namespace GMapping
           m_outputStream << endl;
         }
         onScanmatchUpdate();
-        //由于scanmatch之中对粒子的权重进行了更新，那么这时候 各个粒子的轨迹上的累计权重都需要重新计算
-        updateTreeWeights(false); //权重更新 形参为(bool weightsAlreadyNormalized)
+        // 由于scanmatch之中对粒子的权重进行了更新，那么这时候 各个粒子的轨迹上的累计权重都需要重新计算
+        updateTreeWeights(false); // 权重更新 形参为(bool weightsAlreadyNormalized)
 
         if (m_infoStream)
         {
@@ -498,15 +498,15 @@ namespace GMapping
           m_outputStream << setiosflags(ios::fixed) << setprecision(6);
           m_outputStream << "NEFF " << m_neff << endl;
         }
-        resample(plainReading, adaptParticles, reading_copy); //重采样
+        resample(plainReading, adaptParticles, reading_copy); // 重采样
       }
       else
       {
         m_infoStream << "Registering First Scan" << endl;
         for (ParticleVector::iterator it = m_particles.begin(); it != m_particles.end(); it++)
         {
-          m_matcher.invalidateActiveArea();                             //设置 m_activeAreaComputed = false
-          m_matcher.computeActiveArea(it->map, it->pose, plainReading); //区域扩充
+          m_matcher.invalidateActiveArea();                             // 设置 m_activeAreaComputed = false
+          m_matcher.computeActiveArea(it->map, it->pose, plainReading); // 区域扩充
           m_matcher.registerScan(it->map, it->pose, plainReading);
 
           // cyr: not needed anymore, particles refer to the root in the beginning!
@@ -532,7 +532,7 @@ namespace GMapping
       {
         it->previousPose = it->pose;
       }
-    } //激光处理结束
+    } // 激光处理结束
     if (m_outputStream.is_open())
       m_outputStream << flush;
     m_readingCount++;
