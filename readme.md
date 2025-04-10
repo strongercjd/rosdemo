@@ -200,3 +200,15 @@ roslaunch navigation nav_slam_auto.launch
 roslaunch tiny_slam tinyslam_run.launch 
 ```
 
+# rosdemo
+
+rosdemo是一个ros的demo包，只打印时间。
+
+如果没有language其他节点，需要先运行rosmake
+```bash
+rosmaster
+```
+然后运行rosdemo
+```bash
+rosrun ros_demo ros_demo_node
+```
