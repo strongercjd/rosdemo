@@ -49,7 +49,7 @@ roslaunch urdf_gazebo demo_gazebo.launch
 启动rviz仿真环境命令
 
 ```
-roslaunch urdf_gazebo demo_rviz.launch 
+roslaunch urdf_gazebo demo_gazebo_rviz.launch 
 ```
 > 注意：需要先启动gazebo仿真环境，再启动rviz环境，因为设置robot_description参数命令在demo_gazebo.launch 中
 
