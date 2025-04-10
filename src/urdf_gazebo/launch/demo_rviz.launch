@@ -1,6 +1,6 @@
 <launch>
     <!-- 启动 rviz -->
-    <node pkg="rviz" type="rviz" name="rviz" args="-d $(find urdf_rviz)/config/showmyrobot.rviz" />
+    <node pkg="rviz" type="rviz" name="rviz" args="-d $(find urdf_gazebo)/config/showmyrobot.rviz" />
 
     <!-- 添加关节状态发布节点 -->
     <node pkg="joint_state_publisher" type="joint_state_publisher" name="joint_state_publisher" />

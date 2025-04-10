@@ -11,6 +11,11 @@ $ rosparam get /rosdistro
   '
 ```
 
+编译后新开一个终端窗口，需要先执行命令,作用是将当前工作空间的编译结果加载到当前 shell 环境中
+```bash
+source ./devel/setup.bash
+```
+
 # 1.urdf_rviz
 
 主要是熟悉urdf语法，用于在rviz中显示模型，命令如下
@@ -33,7 +38,7 @@ sudo apt-get install ros-<ROS版本>-teleop-twist-keyboard
 
 # 2.urdf_gazebo
 
-主要是urdf和gazebo的综合应用
+主要是urdf和gazebo的综合应用,启动gazebo和rviz环境，在rviz中显示机器人模型和激光雷达数据
 
 启动gazebo仿真环境命令
 
@@ -46,8 +51,7 @@ roslaunch urdf_gazebo demo_gazebo.launch
 ```
 roslaunch urdf_gazebo demo_rviz.launch 
 ```
-
-至于需要先运行启动gazebo仿真命令，因为设置robot_description参数命令在demo_gazebo.launch 中
+> 注意：需要先启动gazebo仿真环境，再启动rviz环境，因为设置robot_description参数命令在demo_gazebo.launch 中
 
 ```
 <!-- 设置参数 -->
@@ -159,6 +163,8 @@ roslaunch navigation nav_test.launch
 启动nav_test.launch 时包含了同级目录中的nav_movebase.launch
 
 ## **自主建图**
+
+所谓的自主建图，就是启动完所有节点后，在rviz仿真环境的菜单栏中使用2D Nav Goal功能给定一个指定位置，机器人就会移动到指定位置，在这个过程中完成建图。
 
 启动gazebo仿真环境命令
 
