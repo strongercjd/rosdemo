@@ -1233,10 +1233,10 @@
       <static>0</static>
       <plugin name='differential_drive_controller' filename='libgazebo_ros_diff_drive.so'>
         <rosDebugLevel>Debug</rosDebugLevel>
-        <publishWheelTF>1</publishWheelTF>
+        <publishWheelTF>0</publishWheelTF>
         <robotNamespace>/</robotNamespace>
         <publishTf>1</publishTf>
-        <publishWheelJointState>1</publishWheelJointState>
+        <publishWheelJointState>0</publishWheelJointState>
         <alwaysOn>1</alwaysOn>
         <updateRate>100.0</updateRate>
         <legacyMode>1</legacyMode>
