@@ -36,7 +36,6 @@ public:
                          grid_height_(0),
                          resolution_(0.05),
                          exploration_radius_(3.0),
-                         logfile_("log.txt"),
                          eval_params_(),
                          cmd_vel_pub_(nh_.advertise<geometry_msgs::Twist>("cmd_vel", 10))
     {
@@ -57,11 +56,6 @@ public:
         cmd_vel.linear.y = 0.0;
         cmd_vel.angular.z = 0.0;
         cmd_vel_pub_.publish(cmd_vel);
-
-        if (!logfile_)
-        {
-            ROS_ERROR("Failed to create log.txt");
-        }
     }
 
     ~FrontierExplorer()
@@ -70,11 +64,6 @@ public:
         cmd_vel.linear.x = 0.0;
         cmd_vel.linear.y = 0.0;
         cmd_vel.angular.z = 0.0;
-
-        if (logfile_.is_open())
-        {
-            logfile_.close();
-        }
 
         // 增加发布频率和次数确保消息发出
         for (int i = 0; i < 5; ++i)
@@ -293,17 +282,17 @@ public:
                 {
                     
                     filtered_frontiers.push_back(inliers);
-                    //只显示第1条直线
-                    if(filtered_frontiers.size() == 1)
-                    {
-                        ROS_INFO("inliers size: %lu", inliers.size());
-                        // 打印inliers的内容
-                        for (const auto &p : inliers)
-                        {
-                            ROS_INFO("inliers: (%f, %f)", p.x, p.y);
-                        }
-                        visualizeFrontiers(inliers, marker_pub_filtered, FrontierColor::GREEN);
-                    }
+                    // //只显示第1条直线
+                    // if(filtered_frontiers.size() == 1)
+                    // {
+                    //     ROS_INFO("inliers size: %lu", inliers.size());
+                    //     // 打印inliers的内容
+                    //     for (const auto &p : inliers)
+                    //     {
+                    //         ROS_INFO("inliers: (%f, %f)", p.x, p.y);
+                    //     }
+                    //     visualizeFrontiers(inliers, marker_pub_filtered, FrontierColor::GREEN);
+                    // }
                 }
                 
             }
@@ -391,45 +380,33 @@ public:
         std::vector<geometry_msgs::Point> frontiers = detectFrontiers(); // 执行边界检测
         std::vector<std::vector<geometry_msgs::Point>> filterLines = filterLinearFrontiers(frontiers);
 
-        ROS_INFO("frontiers size: %lu", frontiers.size());
+        // ROS_INFO("frontiers size: %lu", frontiers.size());
         ROS_INFO("filterLines size: %lu", filterLines.size());
-        // 打印出frontiers中坐标x大于65小于115且y大于20小于50的点
-        for (const auto &p : frontiers)
-        {
-            if (p.x > 65 && p.x < 115 && p.y > 20 && p.y < 50)
-            {
-                ROS_INFO("frontiers: (%f, %f)", p.x, p.y);
-            }
-        }
 
         // visualizeFrontiers(frontiers, marker_pub_, FrontierColor::RED);
 
         // 把filterLines放入filterfrontiers
-        std::vector<geometry_msgs::Point> filterfrontiers;
-        for (const auto &cluster : filterLines)
-        {
-            for (const auto &point : cluster)
-            {
-                filterfrontiers.push_back(point);
-            }
-        }
-        ROS_INFO("filterfrontiers size: %lu", filterfrontiers.size());
+        // std::vector<geometry_msgs::Point> filterfrontiers;
+        // for (const auto &cluster : filterLines)
+        // {
+        //     for (const auto &point : cluster)
+        //     {
+        //         filterfrontiers.push_back(point);
+        //     }
+        // }
+        // ROS_INFO("filterfrontiers size: %lu", filterfrontiers.size());
         // visualizeFrontiers(filterfrontiers, marker_pub_filtered, FrontierColor::GREEN);
 
-        // if (!frontiers.empty())
-        // {
-        //     // 打印frontiers大小
-        //     ROS_INFO("frontiers size: %lu", frontiers.size());
-        //     visualizeFrontiers(frontiers, marker_pub_, FrontierColor::RED);
-        //     // selectBestFrontier
-        //     geometry_msgs::Point target_point = selectBestFrontier(frontiers);
-        //     // 打印最佳前沿点的坐标
-        //     ROS_INFO("Best frontier point: (%.2f, %.2f)", target_point.x, target_point.y);
-        //     // 在地图上可视化最佳前沿点
-        //     std::vector<geometry_msgs::Point> target_point_vector;
-        //     target_point_vector.push_back(target_point);
-        //     visualizeFrontiers(target_point_vector, marker_pub_filtered, FrontierColor::GREEN);
-        // }
+        if (!filterLines.empty())
+        {
+            geometry_msgs::Point target_point = selectBestFrontier(filterLines);
+            // 打印最佳前沿点的坐标
+            ROS_INFO("Best frontier point: (%.2f, %.2f)", target_point.x, target_point.y);
+            // 在地图上可视化最佳前沿点
+            std::vector<geometry_msgs::Point> target_point_vector;
+            target_point_vector.push_back(target_point);
+            visualizeFrontiers(target_point_vector, marker_pub_filtered, FrontierColor::GREEN);
+        }
     }
 
 private:
@@ -621,38 +598,44 @@ private:
     }
 
     // 选择最佳边界点（简单选择最近的）
-    geometry_msgs::Point selectBestFrontier(const std::vector<geometry_msgs::Point> &frontiers)
+    geometry_msgs::Point selectBestFrontier(const std::vector<std::vector<geometry_msgs::Point>> &frontiers)
     {
-        if (frontiers.empty())
-            return geometry_msgs::Point();
+        geometry_msgs::Point best_frontier;
+        double min_distance = std::numeric_limits<double>::max();
 
-        std::vector<FrontierEvaluation> evaluations;
-        evaluations.reserve(frontiers.size());
-
-        // 评估所有候选点
-        for (const auto &frontier : frontiers)
+        for (const auto &cluster : frontiers)
         {
-            evaluations.push_back(evaluateFrontier(frontier));
+            if (cluster.empty())
+                continue;
+
+            // 计算栅格坐标系中的中点
+            double sum_x = 0, sum_y = 0;
+            for (const auto &p : cluster)
+            {
+                sum_x += p.x;
+                sum_y += p.y;
+            }
+            geometry_msgs::Point grid_midpoint;
+            grid_midpoint.x = sum_x / cluster.size();
+            grid_midpoint.y = sum_y / cluster.size();
+
+            // 转换到地图坐标系用于距离计算
+            double map_x = current_map_.info.origin.position.x + (grid_midpoint.x + 0.5) * resolution_;
+            double map_y = current_map_.info.origin.position.y + (grid_midpoint.y + 0.5) * resolution_;
+
+            double dx = map_x - current_position.x;
+            double dy = map_y - current_position.y;
+            double distance = std::hypot(dx, dy);
+
+            if (distance < min_distance)
+            {
+                min_distance = distance;
+                // 直接存储栅格坐标
+                best_frontier = grid_midpoint;
+            }
         }
 
-        // 选择最高分的前沿
-        auto best = std::max_element(evaluations.begin(), evaluations.end(),
-                                     [](const FrontierEvaluation &a, const FrontierEvaluation &b)
-                                     {
-                                         return a.total_score < b.total_score;
-                                     });
-
-        // 记录日志
-        if (logfile_.is_open())
-        {
-            logfile_ << "Selected frontier at (" << best->position.x << ", " << best->position.y
-                     << ") Score: " << best->total_score
-                     << " (D:" << best->distance_score
-                     << ", I:" << best->information_gain
-                     << ", S:" << best->safety_score << ")\n";
-        }
-
-        return best->position;
+        return best_frontier;
     }
 
     void sendNavigationGoal(double target_x, double target_y, double tolerance = 0.1)
@@ -765,7 +748,6 @@ private:
     geometry_msgs::Point current_position;
     double current_yaw = 0.0;
     int flg;
-    std::ofstream logfile_;        // 添加文件流成员
     EvaluationParams eval_params_; // 添加成员变量
 };
 
