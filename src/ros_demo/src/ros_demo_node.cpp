@@ -27,6 +27,8 @@
 #include <algorithm>
 #include <cmath>
 #include <queue>
+//sensor_msgs::LaserScan
+#include <sensor_msgs/LaserScan.h>
 
 class FrontierExplorer
 {
@@ -42,6 +44,8 @@ public:
 
         // 初始化订阅者和发布者
         map_sub_ = nh_.subscribe("/map", 1, &FrontierExplorer::mapCallback, this);
+        scan_sub_ = nh_.subscribe("/scan", 1, &FrontierExplorer::scanCallback, this);
+
         goal_pub_ = nh_.advertise<geometry_msgs::PointStamped>("exploration_goal", 10);
         move_base_goal_pub_ = nh_.advertise<move_base_msgs::MoveBaseActionGoal>("move_base/goal", 10);
         marker_pub_ = nh_.advertise<visualization_msgs::Marker>("frontier_markers", 1);
@@ -64,6 +68,7 @@ public:
         cmd_vel.linear.x = 0.0;
         cmd_vel.linear.y = 0.0;
         cmd_vel.angular.z = 0.0;
+        exploration_enabled_ = false;
 
         // 增加发布频率和次数确保消息发出
         for (int i = 0; i < 5; ++i)
@@ -80,6 +85,7 @@ public:
         geometry_msgs::Twist cmd_vel;
         cmd_vel.linear.x = 0;
         cmd_vel.angular.z = 0;
+        exploration_enabled_ = false;
 
         // 创建临时发布者
         ros::NodeHandle nh;
@@ -399,13 +405,23 @@ public:
 
         if (!filterLines.empty())
         {
-            geometry_msgs::Point target_point = selectBestFrontier(filterLines);
-            // 打印最佳前沿点的坐标
-            ROS_INFO("Best frontier point: (%.2f, %.2f)", target_point.x, target_point.y);
-            // 在地图上可视化最佳前沿点
-            std::vector<geometry_msgs::Point> target_point_vector;
-            target_point_vector.push_back(target_point);
-            visualizeFrontiers(target_point_vector, marker_pub_filtered, FrontierColor::GREEN);
+            if (nh_.getParam("/exploration_enabled", exploration_enabled_) && exploration_enabled_)
+            {
+                // 新终端执行 单次触发  使用参数服务器
+                //  rosparam set /exploration_enabled true
+                geometry_msgs::Point target_grid_point = selectBestFrontier(filterLines);
+                // 打印最佳前沿点的坐标
+                ROS_INFO("Best frontier point: (%.2f, %.2f)", target_grid_point.x, target_grid_point.y);
+                // 在地图上可视化最佳前沿点
+                std::vector<geometry_msgs::Point> target_grid_point_vector;
+                target_grid_point_vector.push_back(target_grid_point);
+                visualizeFrontiers(target_grid_point_vector, marker_pub_filtered, FrontierColor::GREEN);
+
+                // 导航到最佳前沿点
+                ROS_INFO("Entering navigation to frontier point.");
+                sendNavigationGoal(target_grid_point);
+                nh_.setParam("/exploration_enabled", false); // 自动重置状态
+            }
         }
     }
 
@@ -638,13 +654,34 @@ private:
         return best_frontier;
     }
 
-    void sendNavigationGoal(double target_x, double target_y, double tolerance = 0.1)
+    void sendNavigationGoal(geometry_msgs::Point target_grid_point, double tolerance = 0.1)
     {
+        
         geometry_msgs::Twist cmd_vel;
-        ros::Rate rate(0.5);
+        ros::Rate rate(10); // 10Hz 控制频率
+        double target_x;
+        double target_y;
+
+        target_x = current_map_.info.origin.position.x + (target_grid_point.x + 0.5) * resolution_;// 转换到地图坐标系
+        target_y = current_map_.info.origin.position.y + (target_grid_point.y + 0.5) * resolution_;
 
         while (ros::ok())
         {
+            bool obstacle_detected = false;
+            double avoid_steer = 0.0;
+
+            if (exploration_enabled_ == false)
+            {
+                // 停止探索
+                cmd_vel.linear.x = 0;
+                cmd_vel.linear.y = 0;
+                cmd_vel.angular.z = 0;
+                cmd_vel_pub_.publish(cmd_vel);
+                ROS_INFO("Exploration stopped.");
+                return;
+            }
+            
+
             // 计算位置差
             double dx = target_x - current_position.x;
             double dy = target_y - current_position.y;
@@ -677,17 +714,47 @@ private:
             else if (angle_diff < -M_PI)
                 angle_diff += 2 * M_PI;
 
-            // 控制逻辑
-            if (fabs(angle_diff) > 0.1)
-            { // 先转向
-                cmd_vel.linear.x = 0;
-                cmd_vel.angular.z = (angle_diff > 0) ? 0.5 : -0.5;
+            if (!latest_scan_.ranges.empty())
+            {
+                // 检测前方障碍物
+                int mid_index = latest_scan_.ranges.size() / 2;
+                int check_range = static_cast<int>(AVOID_ANGLE / latest_scan_.angle_increment);
+
+                double min_distance = std::numeric_limits<double>::max();
+                for (int i = mid_index - check_range; i <= mid_index + check_range; ++i)
+                {
+                    if (i >= 0 && i < latest_scan_.ranges.size())
+                    {
+                        double dist = latest_scan_.ranges[i];
+                        if (dist < OBSTACLE_DISTANCE && dist > latest_scan_.range_min)
+                        {
+                            obstacle_detected = true;
+                            // 计算避障方向（左侧障碍向右转，右侧障碍向左转）
+                            double angle = latest_scan_.angle_min + i * latest_scan_.angle_increment;
+                            avoid_steer += (angle > 0) ? -1.0 : 1.0;
+                        }
+                    }
+                }
             }
-            else
-            {                                         // 直行
-                cmd_vel.linear.x = 0.5 * distance;    // 距离越近速度越小
-                cmd_vel.angular.z = 0.3 * angle_diff; // 持续微调方向
+
+            if (obstacle_detected) {
+                // 避障模式
+                cmd_vel.linear.x = 0.2;  // 降低前进速度
+                cmd_vel.angular.z = avoid_steer * 1.0;  // 加强转向
+                ROS_WARN("Obstacle detected! Avoiding...");
+            }else{
+                if (fabs(angle_diff) > 0.1)
+                { // 先转向
+                    cmd_vel.linear.x = 0;
+                    cmd_vel.angular.z = (angle_diff > 0) ? 0.5 : -0.5;
+                }
+                else
+                {                                         // 直行
+                    cmd_vel.linear.x = 0.5 * distance;    // 距离越近速度越小
+                    cmd_vel.angular.z = 0.3 * angle_diff; // 持续微调方向
+                }
             }
+
             if (cmd_vel.linear.x > 0.5)
             {
                 cmd_vel.linear.x = 0.5;
@@ -723,6 +790,11 @@ private:
         }
     }
 
+    void scanCallback(const sensor_msgs::LaserScan::ConstPtr &msg)
+    {
+        latest_scan_ = *msg;
+    }
+
     ros::NodeHandle nh_;
 
     ros::Subscriber map_sub_;
@@ -749,6 +821,14 @@ private:
     double current_yaw = 0.0;
     int flg;
     EvaluationParams eval_params_; // 添加成员变量
+
+    bool exploration_enabled_ = false;
+
+    // 添加激光雷达数据存储
+    sensor_msgs::LaserScan latest_scan_;
+    ros::Subscriber scan_sub_;
+    const double OBSTACLE_DISTANCE = 0.5;  // 安全距离（米）
+    const double AVOID_ANGLE = M_PI/4;      // 避障检测角度范围
 };
 
 int main(int argc, char **argv)
