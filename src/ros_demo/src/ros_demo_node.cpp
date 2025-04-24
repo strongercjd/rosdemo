@@ -85,7 +85,6 @@ public:
         geometry_msgs::Twist cmd_vel;
         cmd_vel.linear.x = 0;
         cmd_vel.angular.z = 0;
-        exploration_enabled_ = false;
 
         // 创建临时发布者
         ros::NodeHandle nh;
@@ -383,32 +382,34 @@ public:
         //  ROS_INFO("Received map with dimensions %d x %d and resolution %.3f", grid_width_, grid_height_, resolution_);
 
         updateRobotGridPosition();
-        std::vector<geometry_msgs::Point> frontiers = detectFrontiers(); // 执行边界检测
-        std::vector<std::vector<geometry_msgs::Point>> filterLines = filterLinearFrontiers(frontiers);
-
-        // ROS_INFO("frontiers size: %lu", frontiers.size());
-        ROS_INFO("filterLines size: %lu", filterLines.size());
-
-        // visualizeFrontiers(frontiers, marker_pub_, FrontierColor::RED);
-
-        // 把filterLines放入filterfrontiers
-        // std::vector<geometry_msgs::Point> filterfrontiers;
-        // for (const auto &cluster : filterLines)
-        // {
-        //     for (const auto &point : cluster)
-        //     {
-        //         filterfrontiers.push_back(point);
-        //     }
-        // }
-        // ROS_INFO("filterfrontiers size: %lu", filterfrontiers.size());
-        // visualizeFrontiers(filterfrontiers, marker_pub_filtered, FrontierColor::GREEN);
-
-        if (!filterLines.empty())
+        if (nh_.getParam("/exploration_enabled", exploration_enabled_) && exploration_enabled_)
         {
-            if (nh_.getParam("/exploration_enabled", exploration_enabled_) && exploration_enabled_)
+
+            // 新终端执行 单次触发  使用参数服务器
+            //  rosparam set /exploration_enabled true
+
+            std::vector<geometry_msgs::Point> frontiers = detectFrontiers(); // 执行边界检测
+            std::vector<std::vector<geometry_msgs::Point>> filterLines = filterLinearFrontiers(frontiers);
+
+            // ROS_INFO("frontiers size: %lu", frontiers.size());
+            ROS_INFO("filterLines size: %lu", filterLines.size());
+
+            // visualizeFrontiers(frontiers, marker_pub_, FrontierColor::RED);
+
+            // 把filterLines放入filterfrontiers
+            // std::vector<geometry_msgs::Point> filterfrontiers;
+            // for (const auto &cluster : filterLines)
+            // {
+            //     for (const auto &point : cluster)
+            //     {
+            //         filterfrontiers.push_back(point);
+            //     }
+            // }
+            // ROS_INFO("filterfrontiers size: %lu", filterfrontiers.size());
+            // visualizeFrontiers(filterfrontiers, marker_pub_filtered, FrontierColor::GREEN);
+
+            if (!filterLines.empty())
             {
-                // 新终端执行 单次触发  使用参数服务器
-                //  rosparam set /exploration_enabled true
                 geometry_msgs::Point target_grid_point = selectBestFrontier(filterLines);
                 // 打印最佳前沿点的坐标
                 ROS_INFO("Best frontier point: (%.2f, %.2f)", target_grid_point.x, target_grid_point.y);
@@ -416,6 +417,7 @@ public:
                 std::vector<geometry_msgs::Point> target_grid_point_vector;
                 target_grid_point_vector.push_back(target_grid_point);
                 visualizeFrontiers(target_grid_point_vector, marker_pub_filtered, FrontierColor::GREEN);
+                nh_.setParam("/exploration_enabled", false); // 自动重置状态
 
                 // 导航到最佳前沿点
                 ROS_INFO("Entering navigation to frontier point.");
@@ -669,17 +671,6 @@ private:
         {
             bool obstacle_detected = false;
             double avoid_steer = 0.0;
-
-            if (exploration_enabled_ == false)
-            {
-                // 停止探索
-                cmd_vel.linear.x = 0;
-                cmd_vel.linear.y = 0;
-                cmd_vel.angular.z = 0;
-                cmd_vel_pub_.publish(cmd_vel);
-                ROS_INFO("Exploration stopped.");
-                return;
-            }
             
 
             // 计算位置差
