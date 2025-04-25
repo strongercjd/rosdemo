@@ -12,28 +12,34 @@
         <param name="odom_frame" value="odom"/>
         <!--里程计坐标系-->
 
-        <param name="map_update_interval" value="5.0"/>
+        <param name="map_update_interval" value="0.5"/> <!-- 地图更新频率 -->
         <param name="maxUrange" value="16.0"/>
         <param name="sigma" value="0.05"/>
         <param name="kernelSize" value="1"/>
-        <param name="lstep" value="0.05"/>
-        <param name="astep" value="0.05"/>
-        <param name="iterations" value="5"/>
-        <param name="lsigma" value="0.075"/>
-        <param name="ogain" value="3.0"/>
+
+        <!-- 降低匹配精度换取速度 -->
+        <param name="lstep" value="0.1"/> <!-- 原0.05 -->
+        <param name="astep" value="0.1"/> <!-- 原0.05 -->
+        <param name="iterations" value="3"/> <!-- 原5 -->
+
+        <!-- 简化似然场计算 -->
+        <param name="lsigma" value="0.1"/> <!-- 原0.075 -->
+        <param name="ogain" value="2.0"/> <!-- 原3.0 -->
+
+
         <param name="lskip" value="0"/>
         <param name="srr" value="0.1"/>
         <param name="srt" value="0.2"/>
         <param name="str" value="0.1"/>
         <param name="stt" value="0.2"/>
-        <param name="linearUpdate" value="1.0"/>
-        <param name="angularUpdate" value="0.5"/>
+        <param name="linearUpdate" value="0.2"/>  <!-- 每移动0.2米触发更新 -->
+        <param name="angularUpdate" value="0.1"/> <!-- 每转动0.1弧度触发更新 -->
         <param name="temporalUpdate" value="3.0"/>
         <param name="resampleThreshold" value="0.5"/>
-        <param name="particles" value="30"/>
+        <param name="particles" value="20"/>  <!-- 减少粒子数量,加快地图更新速度 -->
 
-
-        <param name="delta" value="0.05"/>        <!-- 分辨率 -->
+        <!-- 下面参数据决定地图的大小 -->
+        <param name="delta" value="0.1"/>        <!-- 分辨率 -->
         <param name="xmin" value="-10.0"/>        <!-- 初始x最小值 -->
         <param name="ymin" value="-5.0"/>        <!-- 初始y最小值 -->
         <param name="xmax" value="10.0"/>         <!-- 初始x最大值 -->
