@@ -30,143 +30,57 @@
 //sensor_msgs::LaserScan
 #include <sensor_msgs/LaserScan.h>
 
-class FrontierExplorer
+class MapManager
 {
 public:
-    FrontierExplorer() : tf_listener_(tf_buffer_), // 初始化tf监听器
-                         grid_width_(0),
-                         grid_height_(0),
-                         resolution_(0.05),
-                         exploration_radius_(3.0),
-                         eval_params_(),
-                         cmd_vel_pub_(nh_.advertise<geometry_msgs::Twist>("cmd_vel", 10))
+    MapManager(ros::NodeHandle &nh) : tf_listener_(tf_buffer_)
     {
-
-        // 初始化订阅者和发布者
-        map_sub_ = nh_.subscribe("/map", 1, &FrontierExplorer::mapCallback, this);
-        scan_sub_ = nh_.subscribe("/scan", 1, &FrontierExplorer::scanCallback, this);
-
-        goal_pub_ = nh_.advertise<geometry_msgs::PointStamped>("exploration_goal", 10);
-        move_base_goal_pub_ = nh_.advertise<move_base_msgs::MoveBaseActionGoal>("move_base/goal", 10);
-        marker_pub_ = nh_.advertise<visualization_msgs::Marker>("frontier_markers", 1);
-        marker_pub_filtered = nh_.advertise<visualization_msgs::Marker>("frontier_markers_filtered", 1);
-        marker_pub_clusters = nh_.advertise<visualization_msgs::Marker>("frontier_markers_clusters", 1);
-
-        odom_sub = nh_.subscribe("/odom", 10, &FrontierExplorer::odomCallback, this);
-        flg = 0;
-        ROS_INFO("FrontierExplorer() constructor");
-        geometry_msgs::Twist cmd_vel;
-        cmd_vel.linear.x = 0.0;
-        cmd_vel.linear.y = 0.0;
-        cmd_vel.angular.z = 0.0;
-        cmd_vel_pub_.publish(cmd_vel);
+        map_sub_ = nh.subscribe("/map", 1, &MapManager::mapCallback, this);
     }
 
-    ~FrontierExplorer()
+    void updateRobotGridPosition()
     {
-        geometry_msgs::Twist cmd_vel;
-        cmd_vel.linear.x = 0.0;
-        cmd_vel.linear.y = 0.0;
-        cmd_vel.angular.z = 0.0;
-        exploration_enabled_ = false;
-
-        // 增加发布频率和次数确保消息发出
-        for (int i = 0; i < 5; ++i)
+        try
         {
-            cmd_vel_pub_.publish(cmd_vel);
-            ros::spinOnce();            // 处理回调队列
-            ros::Duration(0.1).sleep(); // 短暂延时
+            geometry_msgs::TransformStamped transform = tf_buffer_.lookupTransform("map", "base_link", ros::Time(0));
+            robot_pos_grid_.x = static_cast<int>((transform.transform.translation.x - current_map_.info.origin.position.x) / resolution_);
+            robot_pos_grid_.y = static_cast<int>((transform.transform.translation.y - current_map_.info.origin.position.y) / resolution_);
         }
-        ROS_INFO("~FrontierExplorer() destructor");
+        catch (tf2::TransformException &ex)
+        {
+            ROS_WARN("Transform exception: %s", ex.what());
+        }
     }
 
-    static void sigintHandler(int sig)
+    void mapCallback(const nav_msgs::OccupancyGrid::ConstPtr &msg)
     {
-        geometry_msgs::Twist cmd_vel;
-        cmd_vel.linear.x = 0;
-        cmd_vel.angular.z = 0;
+        current_map_ = *msg;
+        grid_width_ = current_map_.info.width;
+        grid_height_ = current_map_.info.height;
+        resolution_ = current_map_.info.resolution;
 
-        // 创建临时发布者
-        ros::NodeHandle nh;
-        ros::Publisher emergency_pub = nh.advertise<geometry_msgs::Twist>("cmd_vel", 1);
-        // 打印信号处理
-        ROS_INFO("SIGINT signal received, publishing emergency stop command.");
-
-        // 循环发布直到消息送达
-        for (int i = 0; i < 3; ++i)
-        {
-            emergency_pub.publish(cmd_vel);
-            ros::spinOnce();
-            ros::Duration(0.1).sleep();
-        }
-        ros::shutdown();
-    }
-    enum class FrontierColor
-    {
-        RED,
-        ORANGE,
-        YELLOW,
-        GREEN,
-        BLUE,
-        INDIGO,
-        VIOLET,
-        RANDOM
-    };
-
-    // 颜色映射表（C++11 uniform initialization）
-    const std::unordered_map<FrontierColor, std::vector<float>> color_map = {
-        {FrontierColor::RED, {1.0f, 0.0f, 0.0f}},
-        {FrontierColor::ORANGE, {1.0f, 0.5f, 0.0f}},
-        {FrontierColor::YELLOW, {1.0f, 1.0f, 0.0f}},
-        {FrontierColor::GREEN, {0.0f, 1.0f, 0.0f}},
-        {FrontierColor::BLUE, {0.0f, 0.0f, 1.0f}},
-        {FrontierColor::INDIGO, {0.29f, 0.0f, 0.51f}},
-        {FrontierColor::VIOLET, {0.5f, 0.0f, 0.5f}}};
-
-    void visualizeFrontiers(const std::vector<geometry_msgs::Point> &frontiers, ros::Publisher &marker_pub, FrontierColor color = FrontierColor::RANDOM)
-    {
-        visualization_msgs::Marker marker;
-        marker.header.frame_id = "map"; // 使用地图坐标系
-        marker.header.stamp = ros::Time::now();
-        marker.ns = "frontiers";
-        marker.id = 0;
-        marker.type = visualization_msgs::Marker::POINTS;
-        marker.action = visualization_msgs::Marker::ADD;
-
-        // 设置点属性
-        marker.scale.x = 0.1; // 点宽度
-        marker.scale.y = 0.1; // 点高度
-        // 生成随机颜色
-        if (color == FrontierColor::RANDOM)
-        {
-            marker.color.r = static_cast<float>(rand()) / RAND_MAX;
-            marker.color.g = static_cast<float>(rand()) / RAND_MAX;
-            marker.color.b = static_cast<float>(rand()) / RAND_MAX;
-        }
-        else
-        {
-            const auto &rgb = color_map.at(color);
-            marker.color.r = rgb[0];
-            marker.color.g = rgb[1];
-            marker.color.b = rgb[2];
-        }
-        marker.color.a = 1.0; // 不透明度
-
-        // 添加所有边界点
-        for (const auto &p : frontiers)
-        {
-            geometry_msgs::Point point;
-            // 修改后的坐标转换
-            point.x = current_map_.info.origin.position.x + (p.x + 0.5) * resolution_;
-            point.y = current_map_.info.origin.position.y + (p.y + 0.5) * resolution_;
-            point.z = 0; // 假设2D地图
-            marker.points.push_back(point);
-        }
-
-        marker_pub.publish(marker);
+        updateRobotGridPosition();
     }
 
-    // 在类定义中添加
+    // Getters
+    const nav_msgs::OccupancyGrid &getCurrentMap() const { return current_map_; }
+    const geometry_msgs::Point &getRobotGridPos() const { return robot_pos_grid_; }
+    double getResolution() const { return resolution_; }
+
+private:
+    ros::Subscriber map_sub_;
+    nav_msgs::OccupancyGrid current_map_;
+    int grid_width_ = 0;
+    int grid_height_ = 0;
+    double resolution_ = 0.05;
+    geometry_msgs::Point robot_pos_grid_;
+    tf2_ros::Buffer tf_buffer_;
+    tf2_ros::TransformListener tf_listener_;
+};
+
+class FrontierDetector
+{
+public:
     struct FrontierEvaluation
     {
         geometry_msgs::Point position;
@@ -176,90 +90,112 @@ public:
         double total_score;
     };
 
-    // 添加评估参数结构体
-    struct EvaluationParams
+    struct Params
     {
         double distance_weight = 0.4;
         double information_weight = 0.4;
         double safety_weight = 0.2;
-        double safety_radius = 1.0;         // 米
-        double sensor_range = 3.0;          // 米
-        double min_obstacle_distance = 0.5; // 米
+        double safety_radius = 1.0;
+        double sensor_range = 3.0;
+        double min_obstacle_distance = 0.5;
     };
 
-    // 添加评估函数
-    FrontierEvaluation evaluateFrontier(const geometry_msgs::Point &frontier)
+    std::vector<geometry_msgs::Point> detectFrontiers(const nav_msgs::OccupancyGrid &map)
     {
-        FrontierEvaluation eval;
-        eval.position = frontier;
+        std::vector<geometry_msgs::Point> frontiers;
+        const int8_t *grid = &map.data[0];
+        const int width = map.info.width;
+        const int height = map.info.height;
 
-        // 距离评估（使用A*路径长度，此处简化为欧氏距离）
-        double dx = frontier.x - m_robot_pos_grid.x;
-        double dy = frontier.y - m_robot_pos_grid.y;
-        eval.distance_score = 1.0 / (sqrt(dx * dx + dy * dy) * resolution_ + 0.1);
-
-        // 信息增益评估（计算前沿点周围未知区域数量）
-        eval.information_gain = calculateInformationGain(frontier);
-
-        // 安全性评估
-        eval.safety_score = calculateSafetyScore(frontier);
-
-        // 综合评分
-        eval.total_score = eval_params_.distance_weight * eval.distance_score +
-                           eval_params_.information_weight * eval.information_gain +
-                           eval_params_.safety_weight * eval.safety_score;
-
-        return eval;
-    }
-
-    // 添加辅助函数
-    double calculateInformationGain(const geometry_msgs::Point &grid_point)
-    {
-        int unknown_count = 0;
-        const int range_cells = static_cast<int>(eval_params_.sensor_range / resolution_);
-
-        for (int dy = -range_cells; dy <= range_cells; ++dy)
+        for (int y = 1; y < height - 1; ++y)
         {
-            for (int dx = -range_cells; dx <= range_cells; ++dx)
+            for (int x = 1; x < width - 1; ++x)
             {
-                int x = grid_point.x + dx;
-                int y = grid_point.y + dy;
-                if (x >= 0 && x < grid_width_ && y >= 0 && y < grid_height_)
+                if (grid[y * width + x] != 0)
+                    continue;
+
+                bool is_frontier = false;
+                for (int dy = -1; dy <= 1; ++dy)
                 {
-                    if (current_map_.data[y * grid_width_ + x] == -1)
+                    for (int dx = -1; dx <= 1; ++dx)
                     {
-                        ++unknown_count;
+                        if (dx == 0 && dy == 0)
+                            continue;
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || nx >= width || ny < 0 || ny >= height)
+                            continue;
+                        if (grid[ny * width + nx] == -1)
+                        {
+                            is_frontier = true;
+                            break;
+                        }
                     }
+                    if (is_frontier)
+                        break;
                 }
-            }
-        }
-        return static_cast<double>(unknown_count) / (range_cells * range_cells * 4);
-    }
 
-    double calculateSafetyScore(const geometry_msgs::Point &grid_point)
-    {
-        const int check_radius = static_cast<int>(eval_params_.min_obstacle_distance / resolution_);
-
-        for (int dy = -check_radius; dy <= check_radius; ++dy)
-        {
-            for (int dx = -check_radius; dx <= check_radius; ++dx)
-            {
-                int x = grid_point.x + dx;
-                int y = grid_point.y + dy;
-                if (x >= 0 && x < grid_width_ && y >= 0 && y < grid_height_)
+                if (is_frontier)
                 {
-                    if (current_map_.data[y * grid_width_ + x] == 100)
-                    { // 障碍物
-                        return 0.0;
-                    }
+                    geometry_msgs::Point p;
+                    p.x = x;
+                    p.y = y;
+                    frontiers.push_back(p);
                 }
             }
         }
-        return 1.0;
+        return frontiers;
     }
+    std::vector<std::vector<geometry_msgs::Point>> groupContinuousPoints(
+        const std::vector<geometry_msgs::Point> &points, double distance_threshold)
+    {
+        std::vector<std::vector<geometry_msgs::Point>> groups;
+        std::vector<bool> visited(points.size(), false);
 
-    // 添加新函数实现
-    std::vector<std::vector<geometry_msgs::Point>> filterLinearFrontiers(const std::vector<geometry_msgs::Point> &frontiers)
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            if (visited[i])
+            {
+                continue;
+            }
+
+            std::vector<geometry_msgs::Point> group;
+            std::queue<size_t> q;
+            q.push(i);
+            visited[i] = true;
+
+            while (!q.empty())
+            {
+                size_t current_index = q.front();
+                q.pop();
+                geometry_msgs::Point current_point = points[current_index];
+                group.push_back(current_point);
+
+                for (size_t j = 0; j < points.size(); ++j)
+                {
+                    if (visited[j])
+                    {
+                        continue;
+                    }
+
+                    double dx = points[j].x - current_point.x;
+                    double dy = points[j].y - current_point.y;
+                    double distance = std::sqrt(dx * dx + dy * dy);
+
+                    if (distance <= distance_threshold)
+                    {
+                        q.push(j);
+                        visited[j] = true;
+                    }
+                }
+            }
+
+            groups.push_back(group);
+        }
+
+        return groups;
+    }
+    std::vector<std::vector<geometry_msgs::Point>> filterLinearFrontiers(
+        const std::vector<geometry_msgs::Point> &frontiers)
     {
         std::vector<std::vector<geometry_msgs::Point>> filtered_frontiers;
 
@@ -281,28 +217,15 @@ public:
             // Step 2.2: Add the inliers to the filtered frontiers
             if (!inliers.empty())
             {
-                //打印inliers的大小
-                
-                if(inliers.size() > 10)
+                // 打印inliers的大小
+
+                if (inliers.size() > 10)
                 {
-                    
+
                     filtered_frontiers.push_back(inliers);
-                    // //只显示第1条直线
-                    // if(filtered_frontiers.size() == 1)
-                    // {
-                    //     ROS_INFO("inliers size: %lu", inliers.size());
-                    //     // 打印inliers的内容
-                    //     for (const auto &p : inliers)
-                    //     {
-                    //         ROS_INFO("inliers: (%f, %f)", p.x, p.y);
-                    //     }
-                    //     visualizeFrontiers(inliers, marker_pub_filtered, FrontierColor::GREEN);
-                    // }
                 }
-                
             }
         }
-
         return filtered_frontiers;
     }
 
@@ -370,253 +293,361 @@ public:
 
         return inliers.size() >= min_inliers;
     }
+};
 
-    // 地图回调函数
-    void mapCallback(const nav_msgs::OccupancyGrid::ConstPtr &msg)
+class NavigationController
+{
+public:
+    NavigationController(ros::NodeHandle &nh) : cmd_vel_pub_(nh.advertise<geometry_msgs::Twist>("cmd_vel", 10))
     {
-        current_map_ = *msg;
-        grid_width_ = current_map_.info.width;
-        grid_height_ = current_map_.info.height;
-        resolution_ = current_map_.info.resolution; // 地图分辨率
-        // 打印地图信息
-        //  ROS_INFO("Received map with dimensions %d x %d and resolution %.3f", grid_width_, grid_height_, resolution_);
+        move_base_goal_pub_ = nh.advertise<move_base_msgs::MoveBaseActionGoal>("move_base/goal", 10);
+    }
 
-        updateRobotGridPosition();
-        if (nh_.getParam("/exploration_enabled", exploration_enabled_) && exploration_enabled_)
+    void sendNavigationGoal(const geometry_msgs::Point &target,
+                            const nav_msgs::OccupancyGrid &CurrentMap,
+                            const double resolution_,
+                            const double current_yaw,
+                            const geometry_msgs::Point &current_pos,
+                            const sensor_msgs::LaserScan &scan)
+    {
+        geometry_msgs::Twist cmd_vel;
+        ros::Rate rate(10); // 10Hz 控制频率
+        double target_x;
+        double target_y;
+
+        target_x = CurrentMap.info.origin.position.x + (target.x + 0.5) * resolution_; // 转换到地图坐标系
+        target_y = CurrentMap.info.origin.position.y + (target.y + 0.5) * resolution_;
+
+        while (ros::ok())
         {
+            bool obstacle_detected = false;
+            double avoid_steer = 0.0;
 
-            // 新终端执行 单次触发  使用参数服务器
-            //  rosparam set /exploration_enabled true
+            // 计算位置差
+            double dx = target_x - current_pos.x;
+            double dy = target_y - current_pos.y;
+            double distance = sqrt(dx * dx + dy * dy);
 
-            std::vector<geometry_msgs::Point> frontiers = detectFrontiers(); // 执行边界检测
-            std::vector<std::vector<geometry_msgs::Point>> filterLines = filterLinearFrontiers(frontiers);
-
-            // ROS_INFO("frontiers size: %lu", frontiers.size());
-            ROS_INFO("filterLines size: %lu", filterLines.size());
-
-            // visualizeFrontiers(frontiers, marker_pub_, FrontierColor::RED);
-
-            // 把filterLines放入filterfrontiers
-            // std::vector<geometry_msgs::Point> filterfrontiers;
-            // for (const auto &cluster : filterLines)
-            // {
-            //     for (const auto &point : cluster)
-            //     {
-            //         filterfrontiers.push_back(point);
-            //     }
-            // }
-            // ROS_INFO("filterfrontiers size: %lu", filterfrontiers.size());
-            // visualizeFrontiers(filterfrontiers, marker_pub_filtered, FrontierColor::GREEN);
-
-            if (!filterLines.empty())
+            // 到达目标点
+            if (distance < 0.1)
             {
-                geometry_msgs::Point target_grid_point = selectBestFrontier(filterLines);
-                // 打印最佳前沿点的坐标
-                ROS_INFO("Best frontier point: (%.2f, %.2f)", target_grid_point.x, target_grid_point.y);
-                // 在地图上可视化最佳前沿点
-                std::vector<geometry_msgs::Point> target_grid_point_vector;
-                target_grid_point_vector.push_back(target_grid_point);
-                visualizeFrontiers(target_grid_point_vector, marker_pub_filtered, FrontierColor::GREEN);
-                nh_.setParam("/exploration_enabled", false); // 自动重置状态
-
-                // 导航到最佳前沿点
-                ROS_INFO("Entering navigation to frontier point.");
-                sendNavigationGoal(target_grid_point);
-                nh_.setParam("/exploration_enabled", false); // 自动重置状态
+                cmd_vel.linear.x = 0;
+                cmd_vel.linear.y = 0;
+                cmd_vel.angular.z = 0;
+                cmd_vel_pub_.publish(cmd_vel);
+                ROS_INFO("Reached target position!");
+                return;
             }
+
+            // 计算目标朝向
+            double target_yaw = atan2(dy, dx);
+            // 打印当前位置和目标位置
+            ROS_INFO("Current position: (%.2f, %.2f) yaw:%0.2f", current_pos.x, current_pos.y, current_yaw);
+            ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", target_x, target_y, target_yaw);
+
+            double angle_diff = target_yaw - current_yaw;
+
+            ROS_INFO("distance:%.2f angle_diff: %.2f ", distance, angle_diff);
+
+            // 角度修正（保持-π~π范围）
+            if (angle_diff > M_PI)
+                angle_diff -= 2 * M_PI;
+            else if (angle_diff < -M_PI)
+                angle_diff += 2 * M_PI;
+
+            if (!scan.ranges.empty())
+            {
+                // 检测前方障碍物
+                int mid_index = scan.ranges.size() / 2;
+                int check_range = static_cast<int>(AVOID_ANGLE / scan.angle_increment);
+
+                double min_distance = std::numeric_limits<double>::max();
+                for (int i = mid_index - check_range; i <= mid_index + check_range; ++i)
+                {
+                    if (i >= 0 && i < scan.ranges.size())
+                    {
+                        double dist = scan.ranges[i];
+                        if (dist < OBSTACLE_DISTANCE && dist > scan.range_min)
+                        {
+                            obstacle_detected = true;
+                            // 计算避障方向（左侧障碍向右转，右侧障碍向左转）
+                            double angle = scan.angle_min + i * scan.angle_increment;
+                            avoid_steer += (angle > 0) ? -1.0 : 1.0;
+                        }
+                    }
+                }
+            }
+
+            if (obstacle_detected)
+            {
+                // 避障模式
+                cmd_vel.linear.x = 0.2;                // 降低前进速度
+                cmd_vel.angular.z = avoid_steer * 1.0; // 加强转向
+                ROS_WARN("Obstacle detected! Avoiding...");
+            }
+            else
+            {
+                if (fabs(angle_diff) > 0.1)
+                { // 先转向
+                    cmd_vel.linear.x = 0;
+                    cmd_vel.angular.z = (angle_diff > 0) ? 0.5 : -0.5;
+                }
+                else
+                {                                         // 直行
+                    cmd_vel.linear.x = 0.5 * distance;    // 距离越近速度越小
+                    cmd_vel.angular.z = 0.3 * angle_diff; // 持续微调方向
+                }
+            }
+
+            if (cmd_vel.linear.x > 0.5)
+            {
+                cmd_vel.linear.x = 0.5;
+            }
+            if (cmd_vel.linear.y > 0.5)
+            {
+                cmd_vel.linear.y = 0.5;
+            }
+
+            // 打印控制信息
+            ROS_INFO("Linear Velocity: %.2f %.2f, Angular Velocity: %.2f", cmd_vel.linear.x, cmd_vel.linear.y, cmd_vel.angular.z);
+
+            cmd_vel_pub_.publish(cmd_vel);
+            rate.sleep();
+            ros::spinOnce();
         }
     }
 
 private:
-    // 边界检测算法，边界检测功能，用于发现地图中已知区域与未知区域的交界线（frontiers），检查八邻域是否存在未知区域
-    std::vector<geometry_msgs::Point> detectFrontiers()
+    ros::Publisher cmd_vel_pub_;
+    ros::Publisher move_base_goal_pub_;
+    const double OBSTACLE_DISTANCE = 0.5;
+    const double AVOID_ANGLE = M_PI / 4;
+};
+
+class VisualizationManager
+{
+public:
+    enum class FrontierColor
     {
-        std::vector<geometry_msgs::Point> frontiers;
-        const int8_t *grid = &current_map_.data[0]; // 地图数据
+        RED,
+        ORANGE,
+        YELLOW,
+        GREEN,
+        BLUE,
+        INDIGO,
+        VIOLET,
+        RANDOM
+    };
 
-        // 遍历地图中的每个单元格
-        for (int y = 1; y < grid_height_ - 1; ++y)
-        {
-            for (int x = 1; x < grid_width_ - 1; ++x)
-            {
-                int index = y * grid_width_ + x;
-                if (grid[index] != 0) // 空闲区域不是边界点
-                    continue;
-                if (grid[index] == 100) // 墙体不认为是边界点
-                    continue;
-
-                bool is_frontier = false;
-                for (int dy = -1; dy <= 1; ++dy) // 使用双层循环检查当前单元格的8个相邻单元格（3x3范围，排除中心自身）
-                {
-                    for (int dx = -1; dx <= 1; ++dx)
-                    {
-                        if (dx == 0 && dy == 0)
-                            continue;                                    // 跳过中心点
-                        int n_index = (y + dy) * grid_width_ + (x + dx); // x轴方向偏移量：-1,0,+1
-                        int nx = x + dx, ny = y + dy;
-
-                        if (nx < 0 || nx >= grid_width_ || // 检查邻域是否超出物理边界（如墙体）
-                            ny < 0 || ny >= grid_height_ ||
-                            grid[n_index] == 100)
-                        {
-                            continue;
-                        }
-                        if (grid[n_index] == -1) // 判断相邻单元格是否为未知区域（-1表示未知）
-                        {
-                            is_frontier = true; // 发现未知邻域，标记为边界点
-                            break;
-                        }
-                    }
-                    if (is_frontier)
-                        break;
-                }
-
-                // 当确认是边界点时，直接存储栅格坐标
-                if (is_frontier)
-                {
-                    geometry_msgs::Point p;
-                    // 直接使用栅格坐标（列索引和行索引）
-                    p.x = x; // 列索引
-                    p.y = y; // 行索引
-                    frontiers.push_back(p);
-                }
-            }
-        }
-        return frontiers;
+    VisualizationManager(ros::NodeHandle &nh) : marker_pub_(nh.advertise<visualization_msgs::Marker>("frontier_markers", 1))
+    {
+        color_map_ = {
+            {FrontierColor::RED, {1.0f, 0.0f, 0.0f}},
+            {FrontierColor::ORANGE, {1.0f, 0.5f, 0.0f}},
+            {FrontierColor::YELLOW, {1.0f, 1.0f, 0.0f}},
+            {FrontierColor::GREEN, {0.0f, 1.0f, 0.0f}},
+            {FrontierColor::BLUE, {0.0f, 0.0f, 1.0f}},
+            {FrontierColor::INDIGO, {0.29f, 0.0f, 0.51f}},
+            {FrontierColor::VIOLET, {0.5f, 0.0f, 0.5f}}
+        };
     }
 
-    std::vector<std::vector<geometry_msgs::Point>> groupContinuousPoints(
-        const std::vector<geometry_msgs::Point> &points, double distance_threshold)
-    {
-        std::vector<std::vector<geometry_msgs::Point>> groups;
-        std::vector<bool> visited(points.size(), false);
-
-        for (size_t i = 0; i < points.size(); ++i)
-        {
-            if (visited[i])
-            {
-                continue;
-            }
-
-            std::vector<geometry_msgs::Point> group;
-            std::queue<size_t> q;
-            q.push(i);
-            visited[i] = true;
-
-            while (!q.empty())
-            {
-                size_t current_index = q.front();
-                q.pop();
-                geometry_msgs::Point current_point = points[current_index];
-                group.push_back(current_point);
-
-                for (size_t j = 0; j < points.size(); ++j)
-                {
-                    if (visited[j])
-                    {
-                        continue;
-                    }
-
-                    double dx = points[j].x - current_point.x;
-                    double dy = points[j].y - current_point.y;
-                    double distance = std::sqrt(dx * dx + dy * dy);
-
-                    if (distance <= distance_threshold)
-                    {
-                        q.push(j);
-                        visited[j] = true;
-                    }
-                }
-            }
-
-            groups.push_back(group);
-        }
-
-        return groups;
-    }
-    // 可视化方法支持多颜色显示
-    void visualizeClusteredFrontiers(
-        const std::vector<std::vector<geometry_msgs::Point>> &clusters)
+    void visualizeFrontiers(const std::vector<geometry_msgs::Point> &frontiers,
+                            const nav_msgs::OccupancyGrid &CurrentMap,
+                            const double resolution_,
+                            FrontierColor color = FrontierColor::RANDOM)
     {
         visualization_msgs::Marker marker;
-
-        std::vector<FrontierColor> color_order = {
-            FrontierColor::RED,
-            FrontierColor::ORANGE,
-            FrontierColor::YELLOW,
-            FrontierColor::GREEN,
-            FrontierColor::BLUE,
-            FrontierColor::INDIGO,
-            FrontierColor::VIOLET};
-
-        marker.header.frame_id = "map";
+        marker.header.frame_id = "map"; // 使用地图坐标系
         marker.header.stamp = ros::Time::now();
-        marker.ns = "clustered_frontiers"; // 命名空间
+        marker.ns = "frontiers";
+        marker.id = 0;
         marker.type = visualization_msgs::Marker::POINTS;
         marker.action = visualization_msgs::Marker::ADD;
-        marker.scale.x = 0.15;
-        marker.scale.y = 0.15;
 
-        int id = 0;
-        size_t color_index = 0;
-
-        // 先清除之前的 Marker
-        marker.action = visualization_msgs::Marker::DELETEALL;
-        marker_pub_clusters.publish(marker);
-
-        marker.action = visualization_msgs::Marker::ADD;
-
-        for (const auto &cluster : clusters)
+        // 设置点属性
+        marker.scale.x = 0.1; // 点宽度
+        marker.scale.y = 0.1; // 点高度
+        if(frontiers.size()==1)
         {
-            marker.id = id++;
-            if (color_index >= color_order.size())
-            {
-                color_index = 0;
-            }
-
-            const auto &rgb = color_map.at(color_order[color_index]);
+            marker.scale.x = 0.3; // 点宽度
+            marker.scale.y = 0.3; // 点高度
+        }
+        // 生成随机颜色
+        if (color == FrontierColor::RANDOM)
+        {
+            marker.color.r = static_cast<float>(rand()) / RAND_MAX;
+            marker.color.g = static_cast<float>(rand()) / RAND_MAX;
+            marker.color.b = static_cast<float>(rand()) / RAND_MAX;
+        }
+        else
+        {
+            const auto &rgb = color_map_.at(color);
             marker.color.r = rgb[0];
             marker.color.g = rgb[1];
             marker.color.b = rgb[2];
-            color_index++;
-
-            marker.color.a = 1.0;
-
-            marker.points.clear();
-            for (const auto &p : cluster)
-            {
-                geometry_msgs::Point point;
-                point.x = current_map_.info.origin.position.x + (p.x + 0.5) * resolution_;
-                point.y = current_map_.info.origin.position.y + (p.y + 0.5) * resolution_;
-                point.z = 0;
-                marker.points.push_back(point);
-            }
-            marker_pub_clusters.publish(marker);
         }
+        marker.color.a = 1.0; // 不透明度
+
+        // 添加所有边界点
+        for (const auto &p : frontiers)
+        {
+            geometry_msgs::Point point;
+            // 修改后的坐标转换
+            point.x = CurrentMap.info.origin.position.x + (p.x + 0.5) * resolution_;// 转换到地图坐标系
+            point.y = CurrentMap.info.origin.position.y + (p.y + 0.5) * resolution_;
+            point.z = 0; // 假设2D地图
+            marker.points.push_back(point);
+        }
+
+        marker_pub_.publish(marker);
     }
-    void updateRobotGridPosition()
+
+private:
+    ros::Publisher marker_pub_;
+    std::unordered_map<FrontierColor, std::vector<float>> color_map_;
+};
+
+class SensorProcessor
+{
+public:
+    SensorProcessor(ros::NodeHandle &nh) : odom_sub_(nh.subscribe("/odom", 10, &SensorProcessor::odomCallback, this)),
+                                           scan_sub_(nh.subscribe("/scan", 1, &SensorProcessor::scanCallback, this)) ,
+                                           tf_listener_(tf_buffer_) // 初始化tf监听器 必须保留此行以激活监听
+                                           {}
+
+    void odomCallback(const nav_msgs::Odometry::ConstPtr &msg)
     {
         try
         {
-            geometry_msgs::TransformStamped transform =
-                tf_buffer_.lookupTransform("map", "base_link",
-                                           ros::Time(0), ros::Duration(1.0));
-            // 转换到栅格坐标系
-            m_robot_pos_grid.x = static_cast<int>((transform.transform.translation.x - current_map_.info.origin.position.x) / resolution_);
-            m_robot_pos_grid.y = static_cast<int>((transform.transform.translation.y - current_map_.info.origin.position.y) / resolution_);
-            m_robot_pos_grid.z = 0.0;
+            geometry_msgs::TransformStamped transform = tf_buffer_.lookupTransform("map", "base_link", ros::Time(0));
+            current_position_.x = transform.transform.translation.x;
+            current_position_.y = transform.transform.translation.y;
+            current_yaw = tf2::getYaw(transform.transform.rotation); // 使用正确头文件后不再报错
         }
         catch (tf2::TransformException &ex)
         {
-            ROS_INFO("updateRobotGridPosition fail");
-            m_robot_pos_grid.x = 0.0;
-            m_robot_pos_grid.y = 0.0;
-            m_robot_pos_grid.z = 0.0;
+            ROS_WARN("odomCallback:%s", ex.what());
         }
     }
 
-    // 选择最佳边界点（简单选择最近的）
-    geometry_msgs::Point selectBestFrontier(const std::vector<std::vector<geometry_msgs::Point>> &frontiers)
+    void scanCallback(const sensor_msgs::LaserScan::ConstPtr &msg)
+    {
+        latest_scan_ = *msg;
+    }
+    //getCurrentYaw
+    double getCurrentYaw() const { return current_yaw; }
+
+    const geometry_msgs::Point &getCurrentPosition() const { return current_position_; }
+    const sensor_msgs::LaserScan &getLatestScan() const { return latest_scan_; }
+
+private:
+    ros::Subscriber odom_sub_;
+    ros::Subscriber scan_sub_;
+    tf2_ros::Buffer tf_buffer_;
+    tf2_ros::TransformListener tf_listener_;
+    double current_yaw = 0.0;
+    geometry_msgs::Point current_position_;
+    sensor_msgs::LaserScan latest_scan_;
+};
+
+class FrontierExplorer
+{
+public:
+    FrontierExplorer() 
+    {
+        map_manager_ = std::make_unique<MapManager>(nh_);
+        visualization_ = std::make_unique<VisualizationManager>(nh_);
+        navigation_ = std::make_unique<NavigationController>(nh_);
+
+        sensor_processor_ = std::make_unique<SensorProcessor>(nh_);
+
+        signal(SIGINT, sigintHandler);
+        exploration_enabled_ = false;
+    }
+    ~FrontierExplorer()
+    {
+        sensor_processor_.reset();
+        map_manager_.reset();
+        visualization_.reset();
+        navigation_.reset();
+    }
+
+    void mainLoop()
+    {
+        ros::Rate rate(10);
+        while (ros::ok())
+        {
+            // if (exploration_enabled_)
+            {
+                auto frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
+                auto filtered = frontier_detector_.filterLinearFrontiers(frontiers);
+
+                visualization_->visualizeFrontiers(frontiers,map_manager_->getCurrentMap(), map_manager_->getResolution(),  VisualizationManager::FrontierColor::GREEN);
+
+                if (!filtered.empty())
+                {
+                    auto best = selectBestFrontier(filtered,
+                                                   map_manager_->getCurrentMap(),
+                                                   map_manager_->getResolution(),
+                                                   sensor_processor_->getCurrentPosition());
+
+                    std::vector<geometry_msgs::Point> bast_point;
+                    bast_point.push_back(best);
+                    visualization_->visualizeFrontiers(bast_point,map_manager_->getCurrentMap(), map_manager_->getResolution(),  VisualizationManager::FrontierColor::GREEN);
+
+                    // navigation_->sendNavigationGoal(best,
+                    //                                map_manager_->getCurrentMap(),
+                    //                                map_manager_->getResolution(),
+                    //                                sensor_processor_->getCurrentYaw(),
+                    //                                sensor_processor_->getCurrentPosition(),
+                    //                                sensor_processor_->getLatestScan());
+                }
+                
+            }
+            ros::spinOnce();
+            rate.sleep();
+        }
+    }
+
+    static void sigintHandler(int sig)
+    {
+        geometry_msgs::Twist cmd_vel;
+        cmd_vel.linear.x = 0;
+        cmd_vel.angular.z = 0;
+
+        // 创建临时发布者
+        ros::NodeHandle nh;
+        ros::Publisher emergency_pub = nh.advertise<geometry_msgs::Twist>("cmd_vel", 1);
+        // 打印信号处理
+        ROS_INFO("SIGINT signal received, publishing emergency stop command.");
+
+        // 循环发布直到消息送达
+        for (int i = 0; i < 3; ++i)
+        {
+            emergency_pub.publish(cmd_vel);
+            ros::spinOnce();
+            ros::Duration(0.1).sleep();
+        }
+        ros::shutdown();
+    }
+
+private:
+    ros::NodeHandle nh_;
+    FrontierDetector frontier_detector_;
+
+    std::unique_ptr<MapManager> map_manager_;
+    std::unique_ptr<VisualizationManager> visualization_;
+    std::unique_ptr<NavigationController> navigation_;
+    std::unique_ptr<SensorProcessor> sensor_processor_;
+
+    bool exploration_enabled_;
+
+    geometry_msgs::Point selectBestFrontier(
+        const std::vector<std::vector<geometry_msgs::Point>> &frontiers,
+        const nav_msgs::OccupancyGrid &current_map_,
+        const double resolution_,
+        const geometry_msgs::Point &current_position)
     {
         geometry_msgs::Point best_frontier;
         double min_distance = std::numeric_limits<double>::max();
@@ -655,179 +686,14 @@ private:
 
         return best_frontier;
     }
-
-    void sendNavigationGoal(geometry_msgs::Point target_grid_point, double tolerance = 0.1)
-    {
-        
-        geometry_msgs::Twist cmd_vel;
-        ros::Rate rate(10); // 10Hz 控制频率
-        double target_x;
-        double target_y;
-
-        target_x = current_map_.info.origin.position.x + (target_grid_point.x + 0.5) * resolution_;// 转换到地图坐标系
-        target_y = current_map_.info.origin.position.y + (target_grid_point.y + 0.5) * resolution_;
-
-        while (ros::ok())
-        {
-            bool obstacle_detected = false;
-            double avoid_steer = 0.0;
-            
-
-            // 计算位置差
-            double dx = target_x - current_position.x;
-            double dy = target_y - current_position.y;
-            double distance = sqrt(dx * dx + dy * dy);
-
-            // 到达目标点
-            if (distance < tolerance)
-            {
-                cmd_vel.linear.x = 0;
-                cmd_vel.linear.y = 0;
-                cmd_vel.angular.z = 0;
-                cmd_vel_pub_.publish(cmd_vel);
-                ROS_INFO("Reached target position!");
-                return;
-            }
-
-            // 计算目标朝向
-            double target_yaw = atan2(dy, dx);
-            // 打印当前位置和目标位置
-            ROS_INFO("Current position: (%.2f, %.2f) yaw:%0.2f", current_position.x, current_position.y, current_yaw);
-            ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", target_x, target_y, target_yaw);
-
-            double angle_diff = target_yaw - current_yaw;
-
-            ROS_INFO("distance:%.2f angle_diff: %.2f ", distance, angle_diff);
-
-            // 角度修正（保持-π~π范围）
-            if (angle_diff > M_PI)
-                angle_diff -= 2 * M_PI;
-            else if (angle_diff < -M_PI)
-                angle_diff += 2 * M_PI;
-
-            if (!latest_scan_.ranges.empty())
-            {
-                // 检测前方障碍物
-                int mid_index = latest_scan_.ranges.size() / 2;
-                int check_range = static_cast<int>(AVOID_ANGLE / latest_scan_.angle_increment);
-
-                double min_distance = std::numeric_limits<double>::max();
-                for (int i = mid_index - check_range; i <= mid_index + check_range; ++i)
-                {
-                    if (i >= 0 && i < latest_scan_.ranges.size())
-                    {
-                        double dist = latest_scan_.ranges[i];
-                        if (dist < OBSTACLE_DISTANCE && dist > latest_scan_.range_min)
-                        {
-                            obstacle_detected = true;
-                            // 计算避障方向（左侧障碍向右转，右侧障碍向左转）
-                            double angle = latest_scan_.angle_min + i * latest_scan_.angle_increment;
-                            avoid_steer += (angle > 0) ? -1.0 : 1.0;
-                        }
-                    }
-                }
-            }
-
-            if (obstacle_detected) {
-                // 避障模式
-                cmd_vel.linear.x = 0.2;  // 降低前进速度
-                cmd_vel.angular.z = avoid_steer * 1.0;  // 加强转向
-                ROS_WARN("Obstacle detected! Avoiding...");
-            }else{
-                if (fabs(angle_diff) > 0.1)
-                { // 先转向
-                    cmd_vel.linear.x = 0;
-                    cmd_vel.angular.z = (angle_diff > 0) ? 0.5 : -0.5;
-                }
-                else
-                {                                         // 直行
-                    cmd_vel.linear.x = 0.5 * distance;    // 距离越近速度越小
-                    cmd_vel.angular.z = 0.3 * angle_diff; // 持续微调方向
-                }
-            }
-
-            if (cmd_vel.linear.x > 0.5)
-            {
-                cmd_vel.linear.x = 0.5;
-            }
-            if (cmd_vel.linear.y > 0.5)
-            {
-                cmd_vel.linear.y = 0.5;
-            }
-
-            // 打印控制信息
-            ROS_INFO("Linear Velocity: %.2f %.2f, Angular Velocity: %.2f", cmd_vel.linear.x, cmd_vel.linear.y, cmd_vel.angular.z);
-
-            cmd_vel_pub_.publish(cmd_vel);
-            rate.sleep();
-            ros::spinOnce();
-        }
-    }
-
-    // Odom回调函数
-    void odomCallback(const nav_msgs::Odometry::ConstPtr &msg)
-    {
-        try
-        {
-            geometry_msgs::TransformStamped transform =
-                tf_buffer_.lookupTransform("map", "base_link", ros::Time(0));
-            current_position.x = transform.transform.translation.x;
-            current_position.y = transform.transform.translation.y;
-            current_yaw = tf2::getYaw(transform.transform.rotation); // 使用正确头文件后不再报错
-        }
-        catch (tf2::TransformException &ex)
-        {
-            ROS_WARN("odomCallback:%s", ex.what());
-        }
-    }
-
-    void scanCallback(const sensor_msgs::LaserScan::ConstPtr &msg)
-    {
-        latest_scan_ = *msg;
-    }
-
-    ros::NodeHandle nh_;
-
-    ros::Subscriber map_sub_;
-    ros::Publisher goal_pub_;
-    ros::Subscriber odom_sub;
-
-    nav_msgs::OccupancyGrid current_map_; // 地图数据
-    int grid_width_;
-    int grid_height_;
-    double resolution_;
-    double exploration_radius_;
-    geometry_msgs::Point m_robot_pos_grid;
-
-    ros::Publisher move_base_goal_pub_;
-    ros::Publisher cmd_vel_pub_;
-    ros::Publisher marker_pub_; // 可视化标记发布器
-    ros::Publisher marker_pub_filtered;
-    ros::Publisher marker_pub_clusters; // 可视化标记发布器
-
-    tf2_ros::Buffer tf_buffer_;
-    tf2_ros::TransformListener tf_listener_;
-
-    geometry_msgs::Point current_position;
-    double current_yaw = 0.0;
-    int flg;
-    EvaluationParams eval_params_; // 添加成员变量
-
-    bool exploration_enabled_ = false;
-
-    // 添加激光雷达数据存储
-    sensor_msgs::LaserScan latest_scan_;
-    ros::Subscriber scan_sub_;
-    const double OBSTACLE_DISTANCE = 0.5;  // 安全距离（米）
-    const double AVOID_ANGLE = M_PI/4;      // 避障检测角度范围
 };
 
 int main(int argc, char **argv)
 {
     ros::init(argc, argv, "frontier_exploration_node");
-
     FrontierExplorer explorer;
-    signal(SIGINT, explorer.sigintHandler); // 注册信号处理器
-    ros::spin();
+    explorer.mainLoop();
     return 0;
 }
+
+
