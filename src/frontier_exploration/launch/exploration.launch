@@ -1,0 +1,13 @@
+<launch>
+    <!-- 启动Gazebo仿真环境 -->
+    <include file="$(find urdf_gazebo)/launch/demo_gazebo.launch"/>
+    
+    <!-- 启动RViz仿真环境 -->
+    <include file="$(find urdf_gazebo)/launch/demo_rviz.launch"/>
+    
+    <!-- 启动SLAM建图节点 -->
+    <include file="$(find navigation)/launch/nav_slam.launch"/>
+    
+    <!-- 启动自主建图服务 -->
+    <include file="$(find navigation)/launch/nav_slam_auto.launch"/>
+</launch>
