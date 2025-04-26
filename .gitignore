@@ -1,4 +1,8 @@
-.vscode
+# 忽略 .vscode 文件夹下的所有文件
+.vscode/*
+
+# 不忽略 .vscode 文件夹下的 c_cpp_properties.json 文件
+!.vscode/c_cpp_properties.json
 build/
 devel/
 .catkin_workspace
