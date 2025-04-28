@@ -7,7 +7,6 @@ FrontierExplorer::FrontierExplorer()
     navigation_ = std::make_unique<NavigationController>(nh_);
 
     sensor_processor_ = std::make_unique<SensorProcessor>(nh_);
-    exploration_enabled_ = false;
 }
 FrontierExplorer::~FrontierExplorer()
 {
@@ -20,36 +19,53 @@ FrontierExplorer::~FrontierExplorer()
 void FrontierExplorer::mainLoop()
 {
     ros::Rate rate(10);
+    std::vector<geometry_msgs::Point> frontiers;
+    std::vector<std::vector<geometry_msgs::Point>> filtered;
     while (ros::ok())
     {
-        // if (exploration_enabled_)
+        if (!has_goal_) // 只有无目标时才计算新目标
         {
-            auto frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
-            auto filtered = frontier_detector_.filterLinearFrontiers(frontiers);
-
-            visualization_->visualizeFrontiers(frontiers, map_manager_->getCurrentMap(), map_manager_->getResolution(), VisualizationManager::FrontierColor::GREEN);
-
+            frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
+            filtered = frontier_detector_.filterLinearFrontiers(frontiers);
+    
             if (!filtered.empty())
             {
-                auto best = selectBestFrontier(filtered,
+                has_goal_ = true;
+                current_goal_ = selectBestFrontier(filtered,
                                                map_manager_->getCurrentMap(),
                                                map_manager_->getResolution(),
                                                sensor_processor_->getCurrentPosition());
                 // 打印最佳边界点的坐标
-                ROS_INFO("Best frontier: (%f, %f)", best.x, best.y);
-
-                std::vector<geometry_msgs::Point> bast_point;
-                bast_point.push_back(best);
-                visualization_->visualizeFrontiers(bast_point, map_manager_->getCurrentMap(), map_manager_->getResolution(), VisualizationManager::FrontierColor::GREEN);
-
-                // navigation_->sendNavigationGoal(best,
-                //                                map_manager_->getCurrentMap(),
-                //                                map_manager_->getResolution(),
-                //                                sensor_processor_->getCurrentYaw(),
-                //                                sensor_processor_->getCurrentPosition(),
-                //                                sensor_processor_->getLatestScan());
+                ROS_INFO("Best frontier: (%f, %f)", current_goal_.x, current_goal_.y);
+                // navigation_->sendNavigationGoal(current_goal_,
+                //                                 map_manager_->getCurrentMap(),
+                //                                 map_manager_->getResolution(),
+                //                                 sensor_processor_->getCurrentYaw(),
+                //                                 sensor_processor_->getCurrentPosition(),
+                //                                 sensor_processor_->getLatestScan(),
+                //                                 [this]() { // 添加完成回调
+                //                                     has_goal_ = false;
+                //                                     ROS_INFO("Goal reached, ready for next frontier");
+                //                                 });
+                navigation_->sendNavigationGoal(current_goal_,
+                                                map_manager_->getCurrentMap(),
+                                                map_manager_->getResolution(),
+                                                sensor_processor_,
+                                                [this]() { // 添加完成回调
+                                                    has_goal_ = false;
+                                                    ROS_INFO("Goal reached, ready for next frontier");
+                                                });
             }
         }
+        if (!filtered.empty())
+        {
+            //打印最佳边界点的坐标
+            ROS_INFO("Best frontier: (%f, %f)", current_goal_.x, current_goal_.y);
+            std::vector<geometry_msgs::Point> bast_point;
+            bast_point.push_back(current_goal_);
+            visualization_->visualizeFrontiers(bast_point, map_manager_->getCurrentMap(), map_manager_->getResolution(), VisualizationManager::FrontierColor::GREEN);
+        }
+
         ros::spinOnce();
         rate.sleep();
     }

@@ -1,5 +1,6 @@
 #include "NavigationController.h"
 
+
 NavigationController::NavigationController(ros::NodeHandle &nh) : cmd_vel_pub_(nh.advertise<geometry_msgs::Twist>("cmd_vel", 10))
 {
     move_base_goal_pub_ = nh.advertise<move_base_msgs::MoveBaseActionGoal>("move_base/goal", 10);
@@ -8,27 +9,35 @@ NavigationController::NavigationController(ros::NodeHandle &nh) : cmd_vel_pub_(n
 void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target,
                                               const nav_msgs::OccupancyGrid &CurrentMap,
                                               const double resolution_,
-                                              const double current_yaw,
-                                              const geometry_msgs::Point &current_pos,
-                                              const sensor_msgs::LaserScan &scan)
+                                              std::unique_ptr<SensorProcessor> &sensor,
+                                              DoneCallback done_callback)
 {
     geometry_msgs::Twist cmd_vel;
     ros::Rate rate(10); // 10Hz 控制频率
-    double target_x;
-    double target_y;
+    double world_target_x;
+    double world_target_y;
+    double current_yaw;
+    geometry_msgs::Point world_current_pos;
+    sensor_msgs::LaserScan scan;
 
-    target_x = CurrentMap.info.origin.position.x + (target.x + 0.5) * resolution_; // 转换到地图坐标系
-    target_y = CurrentMap.info.origin.position.y + (target.y + 0.5) * resolution_;
+
+
+    world_target_x = CurrentMap.info.origin.position.x + (target.x + 0.5) * resolution_; // 转换到地图坐标系
+    world_target_y = CurrentMap.info.origin.position.y + (target.y + 0.5) * resolution_;
 
     while (ros::ok())
     {
         bool obstacle_detected = false;
         double avoid_steer = 0.0;
 
+        current_yaw = sensor->getCurrentYaw();
+        world_current_pos = sensor->getCurrentPosition();
+        scan = sensor->getLatestScan();
+
         // 计算位置差
-        double dx = target_x - current_pos.x;
-        double dy = target_y - current_pos.y;
-        double distance = sqrt(dx * dx + dy * dy);
+        double world_dx = world_target_x - world_current_pos.x;
+        double world_dy = world_target_y - world_current_pos.y;
+        double distance = sqrt(world_dx * world_dx + world_dy * world_dy);
 
         // 到达目标点
         if (distance < 0.1)
@@ -38,18 +47,19 @@ void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target
             cmd_vel.angular.z = 0;
             cmd_vel_pub_.publish(cmd_vel);
             ROS_INFO("Reached target position!");
+            done_callback();
             return;
         }
 
         // 计算目标朝向
-        double target_yaw = atan2(dy, dx);
+        double target_yaw = atan2(world_dy, world_dx);
         // 打印当前位置和目标位置
-        ROS_INFO("Current position: (%.2f, %.2f) yaw:%0.2f", current_pos.x, current_pos.y, current_yaw);
-        ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", target_x, target_y, target_yaw);
+        ROS_INFO("Current position: (%.2f, %.2f) yaw:%0.2f", world_current_pos.x, world_current_pos.y, current_yaw);
+        ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", world_target_x, world_target_y, target_yaw);
 
         double angle_diff = target_yaw - current_yaw;
 
-        ROS_INFO("distance:%.2f angle_diff: %.2f ", distance, angle_diff);
+        
 
         // 角度修正（保持-π~π范围）
         if (angle_diff > M_PI)
@@ -89,6 +99,9 @@ void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target
         }
         else
         {
+            //打印angle_diff
+            ROS_INFO("distance:%.2f angle_diff: %.2f ", distance, angle_diff);
+
             if (fabs(angle_diff) > 0.1)
             { // 先转向
                 cmd_vel.linear.x = 0;

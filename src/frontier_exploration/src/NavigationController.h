@@ -8,6 +8,8 @@
 #include <move_base_msgs/MoveBaseActionGoal.h>
 
 
+#include "SensorProcessor.h"
+
 
 
 class NavigationController
@@ -15,12 +17,15 @@ class NavigationController
 public:
     NavigationController(ros::NodeHandle &nh);
 
+    typedef std::function<void()> DoneCallback;
+
     void sendNavigationGoal(const geometry_msgs::Point &target,
                             const nav_msgs::OccupancyGrid &CurrentMap,
                             const double resolution_,
-                            const double current_yaw,
-                            const geometry_msgs::Point &current_pos,
-                            const sensor_msgs::LaserScan &scan);
+                            std::unique_ptr<SensorProcessor> &sensor,
+                            DoneCallback done_callback);
+
+        
     
 
 private:
