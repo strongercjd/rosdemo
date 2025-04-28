@@ -27,17 +27,17 @@ void FrontierExplorer::mainLoop()
         {
             grid_frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
             grid_filtered = frontier_detector_.filterLinearFrontiers(grid_frontiers);
-    
+
             if (!grid_filtered.empty())
             {
                 has_goal_ = true;
                 grid_current_goal_ = selectBestFrontier(grid_filtered,
-                                               map_manager_->getCurrentMap(),
-                                               map_manager_->getResolution(),
-                                               sensor_processor_->getCurrentPosition());
+                                                        map_manager_->getCurrentMap(),
+                                                        map_manager_->getResolution(),
+                                                        sensor_processor_->getCurrentPosition());
                 // 打印最佳边界点的坐标
                 ROS_INFO("Best frontier: (%f, %f)", grid_current_goal_.x, grid_current_goal_.y);
-                
+
                 navigation_->sendNavigationGoal(map_manager_->gridToWorld(grid_current_goal_),
                                                 sensor_processor_,
                                                 [this]() { // 添加完成回调
@@ -48,7 +48,7 @@ void FrontierExplorer::mainLoop()
         }
         if (!grid_filtered.empty())
         {
-            //打印最佳边界点的坐标
+            // 打印最佳边界点的坐标
             ROS_INFO("Best frontier: (%f, %f)", grid_current_goal_.x, grid_current_goal_.y);
             std::vector<geometry_msgs::Point> bast_point;
             bast_point.push_back(grid_current_goal_);
