@@ -19,37 +19,26 @@ FrontierExplorer::~FrontierExplorer()
 void FrontierExplorer::mainLoop()
 {
     ros::Rate rate(10);
-    std::vector<geometry_msgs::Point> frontiers;
-    std::vector<std::vector<geometry_msgs::Point>> filtered;
+    std::vector<geometry_msgs::Point> grid_frontiers;
+    std::vector<std::vector<geometry_msgs::Point>> grid_filtered;
     while (ros::ok())
     {
         if (!has_goal_) // 只有无目标时才计算新目标
         {
-            frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
-            filtered = frontier_detector_.filterLinearFrontiers(frontiers);
+            grid_frontiers = frontier_detector_.detectFrontiers(map_manager_->getCurrentMap());
+            grid_filtered = frontier_detector_.filterLinearFrontiers(grid_frontiers);
     
-            if (!filtered.empty())
+            if (!grid_filtered.empty())
             {
                 has_goal_ = true;
-                current_goal_ = selectBestFrontier(filtered,
+                grid_current_goal_ = selectBestFrontier(grid_filtered,
                                                map_manager_->getCurrentMap(),
                                                map_manager_->getResolution(),
                                                sensor_processor_->getCurrentPosition());
                 // 打印最佳边界点的坐标
-                ROS_INFO("Best frontier: (%f, %f)", current_goal_.x, current_goal_.y);
-                // navigation_->sendNavigationGoal(current_goal_,
-                //                                 map_manager_->getCurrentMap(),
-                //                                 map_manager_->getResolution(),
-                //                                 sensor_processor_->getCurrentYaw(),
-                //                                 sensor_processor_->getCurrentPosition(),
-                //                                 sensor_processor_->getLatestScan(),
-                //                                 [this]() { // 添加完成回调
-                //                                     has_goal_ = false;
-                //                                     ROS_INFO("Goal reached, ready for next frontier");
-                //                                 });
-                navigation_->sendNavigationGoal(current_goal_,
-                                                map_manager_->getCurrentMap(),
-                                                map_manager_->getResolution(),
+                ROS_INFO("Best frontier: (%f, %f)", grid_current_goal_.x, grid_current_goal_.y);
+                
+                navigation_->sendNavigationGoal(map_manager_->gridToWorld(grid_current_goal_),
                                                 sensor_processor_,
                                                 [this]() { // 添加完成回调
                                                     has_goal_ = false;
@@ -57,12 +46,12 @@ void FrontierExplorer::mainLoop()
                                                 });
             }
         }
-        if (!filtered.empty())
+        if (!grid_filtered.empty())
         {
             //打印最佳边界点的坐标
-            ROS_INFO("Best frontier: (%f, %f)", current_goal_.x, current_goal_.y);
+            ROS_INFO("Best frontier: (%f, %f)", grid_current_goal_.x, grid_current_goal_.y);
             std::vector<geometry_msgs::Point> bast_point;
-            bast_point.push_back(current_goal_);
+            bast_point.push_back(grid_current_goal_);
             visualization_->visualizeFrontiers(bast_point, map_manager_->getCurrentMap(), map_manager_->getResolution(), VisualizationManager::FrontierColor::GREEN);
         }
 
@@ -99,7 +88,7 @@ geometry_msgs::Point FrontierExplorer::selectBestFrontier(
     const double resolution_,
     const geometry_msgs::Point &current_position)
 {
-    geometry_msgs::Point best_frontier;
+    geometry_msgs::Point grid_best_frontier;
     double min_distance = std::numeric_limits<double>::max();
 
     for (const auto &cluster : frontiers)
@@ -130,9 +119,9 @@ geometry_msgs::Point FrontierExplorer::selectBestFrontier(
         {
             min_distance = distance;
             // 直接存储栅格坐标
-            best_frontier = grid_midpoint;
+            grid_best_frontier = grid_midpoint;
         }
     }
 
-    return best_frontier;
+    return grid_best_frontier;
 }

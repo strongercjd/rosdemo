@@ -19,9 +19,7 @@ public:
 
     typedef std::function<void()> DoneCallback;
 
-    void sendNavigationGoal(const geometry_msgs::Point &target,
-                            const nav_msgs::OccupancyGrid &CurrentMap,
-                            const double resolution_,
+    void sendNavigationGoal(const geometry_msgs::Point &world_target_pos,
                             std::unique_ptr<SensorProcessor> &sensor,
                             DoneCallback done_callback);
 

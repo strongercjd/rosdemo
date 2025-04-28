@@ -6,24 +6,16 @@ NavigationController::NavigationController(ros::NodeHandle &nh) : cmd_vel_pub_(n
     move_base_goal_pub_ = nh.advertise<move_base_msgs::MoveBaseActionGoal>("move_base/goal", 10);
 }
 
-void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target,
-                                              const nav_msgs::OccupancyGrid &CurrentMap,
-                                              const double resolution_,
+void NavigationController::sendNavigationGoal(const geometry_msgs::Point &world_target_pos,
                                               std::unique_ptr<SensorProcessor> &sensor,
                                               DoneCallback done_callback)
 {
     geometry_msgs::Twist cmd_vel;
     ros::Rate rate(10); // 10Hz 控制频率
-    double world_target_x;
-    double world_target_y;
+
     double current_yaw;
     geometry_msgs::Point world_current_pos;
     sensor_msgs::LaserScan scan;
-
-
-
-    world_target_x = CurrentMap.info.origin.position.x + (target.x + 0.5) * resolution_; // 转换到地图坐标系
-    world_target_y = CurrentMap.info.origin.position.y + (target.y + 0.5) * resolution_;
 
     while (ros::ok())
     {
@@ -35,8 +27,8 @@ void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target
         scan = sensor->getLatestScan();
 
         // 计算位置差
-        double world_dx = world_target_x - world_current_pos.x;
-        double world_dy = world_target_y - world_current_pos.y;
+        double world_dx = world_target_pos.x - world_current_pos.x;
+        double world_dy = world_target_pos.y - world_current_pos.y;
         double distance = sqrt(world_dx * world_dx + world_dy * world_dy);
 
         // 到达目标点
@@ -55,7 +47,7 @@ void NavigationController::sendNavigationGoal(const geometry_msgs::Point &target
         double target_yaw = atan2(world_dy, world_dx);
         // 打印当前位置和目标位置
         ROS_INFO("Current position: (%.2f, %.2f) yaw:%0.2f", world_current_pos.x, world_current_pos.y, current_yaw);
-        ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", world_target_x, world_target_y, target_yaw);
+        ROS_INFO("Target position: (%.2f, %.2f) yaw:%0.2f", world_target_pos.x, world_target_pos.y, target_yaw);
 
         double angle_diff = target_yaw - current_yaw;
 

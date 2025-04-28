@@ -28,7 +28,7 @@ private:
     std::unique_ptr<SensorProcessor> sensor_processor_;
 
     bool has_goal_;
-    geometry_msgs::Point current_goal_; // 存储当前目标
+    geometry_msgs::Point grid_current_goal_; // 存储当前目标
 
     geometry_msgs::Point selectBestFrontier(
         const std::vector<std::vector<geometry_msgs::Point>> &frontiers,

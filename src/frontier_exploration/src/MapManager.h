@@ -23,6 +23,16 @@ public:
     const geometry_msgs::Point &getRobotGridPos() const { return robot_pos_grid_; }
     double getResolution() const { return resolution_; }
 
+    
+    geometry_msgs::Point gridToWorld(geometry_msgs::Point grid_point) const
+    {
+        geometry_msgs::Point world_point;
+        world_point.x = current_map_.info.origin.position.x + grid_point.x * resolution_;
+        world_point.y = current_map_.info.origin.position.y + grid_point.y * resolution_;
+        world_point.z = 0.0;
+        return world_point;
+    }
+
 private:
     ros::Subscriber map_sub_;
     nav_msgs::OccupancyGrid current_map_;
